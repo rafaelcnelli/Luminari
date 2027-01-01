@@ -1357,6 +1357,28 @@ export function StyleInspectorPanel({
                       />
                     </div>
                   </div>
+
+                  <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-md border border-[#232936] bg-[#0B0E14] px-3 py-2 text-[11px] transition-colors hover:border-[#334155]">
+                    <div className="min-w-0">
+                      <span className="block font-medium text-[#E2E8F0]">
+                        Aguardar slide anterior sair antes de entrar
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-snug text-[#7C889F]">
+                        O próximo slide só aparece depois que a saída anterior terminar completamente.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={editingStyle.waitForExitBeforeEnter !== false}
+                      onChange={(e) =>
+                        onUpdateActiveStyle((prev) => ({
+                          ...prev,
+                          waitForExitBeforeEnter: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#334155] bg-[#0D1017] accent-blue-600"
+                    />
+                  </label>
                 </div>
 
                 {/* Spatial Layout & Line Interaction */}

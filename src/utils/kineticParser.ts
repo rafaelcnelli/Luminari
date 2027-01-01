@@ -1,4 +1,8 @@
-import type { AnimationGranularity, KineticLayoutMode } from '../types/presentation';
+import type {
+  AnimationGranularity,
+  KineticConfig,
+  KineticLayoutMode,
+} from '../types/presentation';
 
 export interface KineticSegment {
   text: string;
@@ -132,6 +136,71 @@ export function computeStaggerDelayMs(
   const effectiveStep = granularity === 'char' ? Math.min(staggerMs, 65) : staggerMs;
   const maxDelay = granularity === 'char' ? 1400 : 1800;
   return Math.min(index * effectiveStep, maxDelay);
+}
+
+/**
+ * Calculates total exit animation duration (including per-line/word/char stagger)
+ * so sequential transitions wait until the outgoing slide is completely gone.
+ */
+export function computeTotalExitDurationMs(
+  text: string,
+  durationMs: number,
+  kinetic: Pick<KineticConfig, 'granularity' | 'staggerMs' | 'layoutMode'>,
+  exitEffect: string,
+  hasWordOverrides = false,
+): number {
+  if (!text || exitEffect === 'none') return 0;
+
+  // Whole-block exits animate the entire block together regardless of granularity
+  if (
+    kinetic.granularity === 'block' ||
+    exitEffect === 'scroll-up-cut' ||
+    exitEffect === 'crt-off'
+  ) {
+    return durationMs;
+  }
+
+  const lines = buildKineticLines(text, kinetic.layoutMode);
+  if (lines.length === 0) return durationMs;
+
+  if (kinetic.granularity === 'line') {
+    const maxLineIndex = lines[lines.length - 1].lineIndex;
+    const lineDelay = computeStaggerDelayMs(
+      maxLineIndex,
+      'line',
+      Math.min(kinetic.staggerMs, 60),
+    );
+    return durationMs + lineDelay;
+  }
+
+  if (kinetic.granularity === 'char' && !hasWordOverrides) {
+    let maxCharIndex = 0;
+    for (const line of lines) {
+      for (const ch of line.chars) {
+        if (ch.char !== ' ' && ch.index > maxCharIndex) {
+          maxCharIndex = ch.index;
+        }
+      }
+    }
+    const charDelay = computeStaggerDelayMs(maxCharIndex, 'char', 18);
+    return durationMs + charDelay;
+  }
+
+  // Word granularity (or char falling back to word rendering when per-word overrides exist)
+  let maxWordIndex = 0;
+  for (const line of lines) {
+    for (const word of line.words) {
+      if (word.index > maxWordIndex) {
+        maxWordIndex = word.index;
+      }
+    }
+  }
+  const wordDelay = computeStaggerDelayMs(
+    maxWordIndex,
+    'word',
+    Math.min(kinetic.staggerMs, 35),
+  );
+  return durationMs + wordDelay;
 }
 
 /**

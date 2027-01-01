@@ -11,6 +11,7 @@ import { createDefaultStyle, createInitialPresentation, KINETIC_STYLE_PRESETS } 
 import {
   buildKineticLines,
   computeStaggerDelayMs,
+  computeTotalExitDurationMs,
   parseInlineHighlights,
   stripHighlightMarkers,
   toggleHighlightSelection,
@@ -30,6 +31,16 @@ import {
   resolveNextSlidePreview,
   type BrowserScreenDetailed,
 } from './displayManager';
+import {
+  buildExternalLyricsSites,
+  cleanLyricsText,
+  formatDurationMmSs,
+  isChordOnlyLine,
+  isLikelyChristianSong,
+  isSectionOrMetadataLine,
+  queryContainsChristianTerm,
+  scoreChristianRelevance,
+} from './lyricsSearch';
 
 test('parseLyricsToSlides splits by blank lines (double-newline mode)', () => {
   const lyrics = 'Linha 1\nLinha 2\n\nLinha 3\nLinha 4\n\n\nLinha 5';
@@ -413,3 +424,203 @@ test('resolveNextSlidePreview resolves next slide within song and seamlessly tra
   assert.equal(noNext, null);
 });
 
+test('lyricsSearch detects chord lines accurately without false positives on Portuguese lyrics', () => {
+  assert.equal(isChordOnlyLine('G        D/F#      Em7      C9'), true);
+  assert.equal(isChordOnlyLine('Bb7M  Eb  Fm7(b5)  G7(b9)'), true);
+  assert.equal(isChordOnlyLine('| C  G/B | Am7  F | x2'), true);
+  assert.equal(isChordOnlyLine('Intro: G  D  Em  C'), true);
+  assert.equal(isChordOnlyLine('E|---3-2-0-------'), true);
+
+  // Portuguese lyric lines must NOT be flagged as chord lines
+  assert.equal(isChordOnlyLine('A paz que eu sinto'), false);
+  assert.equal(isChordOnlyLine('E o Teu amor me alcançou'), false);
+  assert.equal(isChordOnlyLine('É'), false);
+  assert.equal(isChordOnlyLine('A'), false);
+  assert.equal(isChordOnlyLine('E'), false);
+  assert.equal(isChordOnlyLine('Amém'), false);
+
+  assert.equal(isSectionOrMetadataLine('[Refrão]'), true);
+  assert.equal(isSectionOrMetadataLine('Tom: G'), true);
+  assert.equal(isSectionOrMetadataLine('Capotraste: 2ª casa'), true);
+  assert.equal(isSectionOrMetadataLine('Porque Ele vive, posso crer no amanhã'), false);
+});
+
+test('cleanLyricsText removes Cifra Club chords/tags and optionally splits into 2-line slides', () => {
+  const raw = [
+    'Tom: G',
+    '[Intro] G  D  Em  C',
+    'Intro: G  D  Em  C',
+    '',
+    '[Refrão]',
+    'G        D/F#      Em7',
+    'Porque Ele vive, posso crer no amanhã',
+    'C9              D',
+    'Porque Ele vive, temor não há',
+    'G              D',
+    'Mas eu bem sei, eu sei, que a minha vida',
+    'Em7         C           G',
+    'Está nas mãos do meu Jesus, que vivo está',
+  ].join('\n');
+
+  const cleaned = cleanLyricsText(raw, {
+    removeChords: true,
+    removeSectionTags: true,
+    maxLinesPerSlide: 0,
+  });
+
+  assert.equal(
+    cleaned,
+    [
+      'Porque Ele vive, posso crer no amanhã',
+      'Porque Ele vive, temor não há',
+      'Mas eu bem sei, eu sei, que a minha vida',
+      'Está nas mãos do meu Jesus, que vivo está',
+    ].join('\n'),
+  );
+
+  const chunked = cleanLyricsText(raw, {
+    removeChords: true,
+    removeSectionTags: true,
+    maxLinesPerSlide: 2,
+  });
+  const slides = parseLyricsToSlides(chunked, 'double-newline');
+  assert.equal(slides.length, 2);
+  assert.equal(slides[0], 'Porque Ele vive, posso crer no amanhã\nPorque Ele vive, temor não há');
+
+  const sites = buildExternalLyricsSites('Porque Ele Vive');
+  assert.equal(sites.length, 4);
+  assert.ok(sites.every((s) => s.url.startsWith('https://')));
+  assert.ok(sites.find((s) => s.id === 'letras')?.url.includes('Porque%20Ele%20Vive'));
+  assert.ok(sites.find((s) => s.id === 'cifraclub')?.url.includes('Porque%20Ele%20Vive'));
+  assert.equal(formatDurationMmSs(245), '4:05');
+});
+
+test('Christian/Gospel filter accurately identifies worship artists, hymns, and gospel lyrics', () => {
+  // Christian artists & hymns should pass with high relevance
+  assert.equal(
+    isLikelyChristianSong({
+      title: 'Lugar Secreto',
+      artist: 'Gabriela Rocha',
+      lyrics: null,
+    }),
+    true,
+  );
+  assert.equal(
+    isLikelyChristianSong({
+      title: 'Oceans (Where Feet May Fail)',
+      artist: 'Hillsong UNITED',
+      lyrics: null,
+    }),
+    true,
+  );
+  assert.equal(
+    isLikelyChristianSong({
+      title: 'Porque Ele Vive',
+      artist: 'Harpa Cristã',
+      lyrics: null,
+    }),
+    true,
+  );
+  assert.equal(
+    isLikelyChristianSong({
+      title: 'Canção Qualquer',
+      artist: 'Artista Desconhecido',
+      lyrics: 'Santo, Santo é o Senhor Jesus, aleluia ao Cordeiro de Deus',
+    }),
+    true,
+  );
+
+  // Secular tracks with no Christian artist/lyrics indicators should score 0
+  assert.equal(
+    scoreChristianRelevance({
+      title: 'Evidências',
+      artist: 'Chitãozinho & Xororó',
+      lyrics: 'Quando digo que deixei de te amar é porque eu te amo',
+    }),
+    0,
+  );
+  assert.equal(
+    isLikelyChristianSong({
+      title: 'Shape of You',
+      artist: 'Ed Sheeran',
+      lyrics: 'The club is not the best place to find a lover',
+    }),
+    false,
+  );
+
+  // Gospel-aware external search links append "gospel" only when needed
+  assert.equal(queryContainsChristianTerm('Gabriela Rocha'), true);
+  assert.equal(queryContainsChristianTerm('Oceanos'), false);
+  const gospelLinks = buildExternalLyricsSites('Oceanos', true);
+  assert.ok(gospelLinks.find((s) => s.id === 'cifraclub')?.url.includes('gospel'));
+  assert.ok(gospelLinks.find((s) => s.id === 'google')?.url.includes('gospel'));
+
+  const allLinks = buildExternalLyricsSites('Oceanos', false);
+  assert.ok(!allLinks.find((s) => s.id === 'cifraclub')?.url.includes('gospel'));
+});
+
+test('computeTotalExitDurationMs calculates exact exit duration across granularities and effects', () => {
+  const baseKinetic = { granularity: 'word' as const, staggerMs: 80, layoutMode: 'standard' as const };
+
+  // Empty text or 'none' exit completes immediately
+  assert.equal(computeTotalExitDurationMs('', 400, baseKinetic, 'fade'), 0);
+  assert.equal(computeTotalExitDurationMs('Olá mundo', 400, baseKinetic, 'none'), 0);
+
+  // Block granularity and whole-block exits ignore stagger
+  assert.equal(
+    computeTotalExitDurationMs('Um dois três\nQuatro cinco', 400, { ...baseKinetic, granularity: 'block' }, 'fade'),
+    400,
+  );
+  assert.equal(
+    computeTotalExitDurationMs('Um dois três\nQuatro cinco', 420, baseKinetic, 'scroll-up-cut'),
+    420,
+  );
+  assert.equal(
+    computeTotalExitDurationMs('Um dois três\nQuatro cinco', 450, baseKinetic, 'crt-off'),
+    450,
+  );
+
+  // Line stagger caps per-line step at 60ms on exit (3 lines -> maxLineIndex 2 -> 2 * 60 = 120ms)
+  assert.equal(
+    computeTotalExitDurationMs('L1\nL2\nL3', 300, { ...baseKinetic, granularity: 'line', staggerMs: 120 }, 'fade'),
+    420,
+  );
+
+  // Word stagger caps per-word step at 35ms on exit (4 words -> maxWordIndex 3 -> 3 * 35 = 105ms)
+  assert.equal(
+    computeTotalExitDurationMs('Um dois três quatro', 300, { ...baseKinetic, granularity: 'word', staggerMs: 100 }, 'expand-fade'),
+    405,
+  );
+
+  // Char stagger uses 18ms per non-space char when no word overrides exist ("abc de" -> indices 0,1,2,3,4 -> max 4 -> 4 * 18 = 72ms)
+  assert.equal(
+    computeTotalExitDurationMs('abc de', 300, { ...baseKinetic, granularity: 'char', staggerMs: 80 }, 'fade', false),
+    372,
+  );
+
+  // Char falls back to word rendering when word overrides exist (2 words -> maxWordIndex 1 -> 1 * 35 = 35ms)
+  assert.equal(
+    computeTotalExitDurationMs('abc de', 300, { ...baseKinetic, granularity: 'char', staggerMs: 80 }, 'fade', true),
+    335,
+  );
+});
+
+test('waitForExitBeforeEnter defaults to true and round-trips false through JSON export/import', () => {
+  const pres = createInitialPresentation();
+  assert.equal(pres.globalStyle.waitForExitBeforeEnter, undefined);
+
+  // Omitted value sanitizes to true by default
+  const defaultParsed = parsePresentationJson(exportPresentationToJson(pres));
+  assert.equal(defaultParsed.ok, true);
+  if (defaultParsed.ok) {
+    assert.equal(defaultParsed.data.globalStyle.waitForExitBeforeEnter, true);
+  }
+
+  // Explicit false persists through JSON round-trip
+  pres.globalStyle = { ...pres.globalStyle, waitForExitBeforeEnter: false };
+  const falseParsed = parsePresentationJson(exportPresentationToJson(pres));
+  assert.equal(falseParsed.ok, true);
+  if (falseParsed.ok) {
+    assert.equal(falseParsed.data.globalStyle.waitForExitBeforeEnter, false);
+  }
+});

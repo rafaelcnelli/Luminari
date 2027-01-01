@@ -49,6 +49,7 @@ import { CenterWorkspace, type CenterTab } from './CenterWorkspace';
 import { PresenterModeView } from './PresenterModeView';
 import { ProjectionStage } from './ProjectionStage';
 import { SetlistSidebar } from './SetlistSidebar';
+import { SongSearchModal } from './SongSearchModal';
 import { StyleInspectorPanel, type StyleEditScope } from './StyleInspectorPanel';
 import { TopToolbar } from './TopToolbar';
 
@@ -124,6 +125,7 @@ export function OperatorConsole() {
   const [isCleared, setIsCleared] = useState<boolean>(false);
   const [isFullscreenMode, setIsFullscreenMode] = useState<boolean>(false);
   const [isPresenterMode, setIsPresenterMode] = useState<boolean>(false);
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState<boolean>(false);
   const [centerTab, setCenterTab] = useState<CenterTab>('grid');
   const [mobilePane, setMobilePane] = useState<MobilePane>('center');
   const [transitionRevision, setTransitionRevision] = useState<number>(0);
@@ -586,6 +588,18 @@ export function OperatorConsole() {
   // Global live operation keyboard shortcuts (PowerPoint parity: F5, Arrows, Space, PageUp/Down, B, C, Esc)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (!isFullscreenMode && !isPresenterMode) {
+          e.preventDefault();
+          setIsSearchModalOpen((open) => !open);
+        }
+        return;
+      }
+
+      if (isSearchModalOpen) {
+        return;
+      }
+
       if (e.key === 'F5') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -659,6 +673,7 @@ export function OperatorConsole() {
   }, [
     isFullscreenMode,
     isPresenterMode,
+    isSearchModalOpen,
     selectedWordIndices.length,
     enterLocalFullscreen,
     exitLocalFullscreen,
@@ -728,6 +743,48 @@ export function OperatorConsole() {
     }
     setCenterTab('editor');
     setMobilePane('center');
+  };
+
+  const handleImportSearchedSong = ({
+    title,
+    lyrics,
+    projectImmediately,
+  }: {
+    title: string;
+    lyrics: string;
+    projectImmediately: boolean;
+  }) => {
+    const newSong: Song = {
+      id: `song-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: title.trim() || 'Nova Música',
+      lyrics,
+      splitMode: 'double-newline',
+      styleMode: 'global',
+      customStyle: null,
+      slideOverrides: {},
+    };
+    setPresentation((prev) => ({
+      ...prev,
+      songs: [...prev.songs, newSong],
+    }));
+    setSelectedSongId(newSong.id);
+    setFocusedSlideIndex(0);
+    setSelectedWordIndices([]);
+    setEditScope('song');
+    if (projectImmediately || !liveSongId) {
+      setLiveSongId(newSong.id);
+      setLiveSlideIndex(0);
+      setIsCleared(false);
+      setIsBlackout(false);
+      setTransitionRevision((r) => r + 1);
+    }
+    setCenterTab('grid');
+    setMobilePane('center');
+    showToast(
+      projectImmediately
+        ? `"${newSong.title}" adicionada e enviada ao telão.`
+        : `"${newSong.title}" adicionada ao setlist.`,
+    );
   };
 
   const handleRenameSong = (songId: string, newTitle: string) => {
@@ -1180,6 +1237,7 @@ export function OperatorConsole() {
             onSelectSong={handleSelectSong}
             onSetSongStyleMode={handleSetSongStyleMode}
             onAddSong={handleAddSong}
+            onOpenSearch={() => setIsSearchModalOpen(true)}
             onRenameSong={handleRenameSong}
             onDuplicateSong={handleDuplicateSong}
             onDeleteSong={handleDeleteSong}
@@ -1371,6 +1429,14 @@ export function OperatorConsole() {
           />
         </div>
       )}
+
+      {/* Online Song Search & Smart Cifra Club / Letras.mus.br Paste Modal */}
+      <SongSearchModal
+        isOpen={isSearchModalOpen}
+        existingTitles={presentation.songs.map((s) => s.title)}
+        onClose={() => setIsSearchModalOpen(false)}
+        onImportSong={handleImportSearchedSong}
+      />
     </div>
   );
 }

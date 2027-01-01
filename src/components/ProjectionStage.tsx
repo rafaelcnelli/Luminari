@@ -11,6 +11,7 @@ import { loadGoogleFonts } from '../utils/googleFonts';
 import {
   buildKineticLines,
   computeStaggerDelayMs,
+  computeTotalExitDurationMs,
   stripHighlightMarkers,
   type KineticLine,
   type KineticWordToken,
@@ -36,6 +37,7 @@ interface RenderLayer {
   text: string;
   effect: TransitionEffect;
   durationMs: number;
+  style: SlideStyle;
   kinetic: KineticConfig;
   wordOverrides: Record<number, WordOverride>;
 }
@@ -288,25 +290,43 @@ export function ProjectionStage({
   const effectiveText = isCleared ? '' : slideText;
 
   const seqRef = useRef(1);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isExitingRef = useRef(false);
+  const pendingEnterRef = useRef<RenderLayer | null>(null);
   const prevStateRef = useRef<{
     text: string;
     revision: number;
+    style: SlideStyle;
+    kinetic: KineticConfig;
     wordOverrides: Record<number, WordOverride>;
   }>({
     text: effectiveText,
     revision,
+    style,
+    kinetic,
     wordOverrides,
   });
 
-  const [activeLayer, setActiveLayer] = useState<RenderLayer>(() => ({
+  const [activeLayer, setActiveLayer] = useState<RenderLayer | null>(() => ({
     id: 1,
     text: effectiveText,
     effect: 'none',
     durationMs: style.transitionDurationMs,
+    style,
     kinetic,
     wordOverrides,
   }));
   const [exitingLayer, setExitingLayer] = useState<RenderLayer | null>(null);
+
+  // Clean up any pending exit timer only when the stage unmounts
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const prev = prevStateRef.current;
@@ -314,89 +334,148 @@ export function ProjectionStage({
     const revisionChanged = prev.revision !== revision;
 
     if (!textChanged && !revisionChanged) {
+      // Keep refs fresh for style/word tweaks on the current slide
+      prevStateRef.current = { text: effectiveText, revision, style, kinetic, wordOverrides };
       return;
     }
 
     const prevText = prev.text;
+    const prevStyle = prev.style;
+    const prevKinetic = prev.kinetic;
     const prevWordOverrides = prev.wordOverrides;
-    prevStateRef.current = { text: effectiveText, revision, wordOverrides };
+    prevStateRef.current = { text: effectiveText, revision, style, kinetic, wordOverrides };
+
+    const waitForExit = style.waitForExitBeforeEnter !== false;
+
+    seqRef.current += 1;
+    const nextLayer: RenderLayer = {
+      id: seqRef.current,
+      text: effectiveText,
+      effect: effectiveText && !disableTransitions ? style.enterEffect : 'none',
+      durationMs: style.transitionDurationMs,
+      style,
+      kinetic,
+      wordOverrides,
+    };
 
     if (disableTransitions) {
-      seqRef.current += 1;
-      setActiveLayer({
-        id: seqRef.current,
-        text: effectiveText,
-        effect: 'none',
-        durationMs: style.transitionDurationMs,
-        kinetic,
-        wordOverrides,
-      });
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      isExitingRef.current = false;
+      pendingEnterRef.current = null;
       setExitingLayer(null);
+      setActiveLayer(nextLayer);
       return;
     }
 
-    const durationMs = style.transitionDurationMs;
+    const activeExitEffect = prevStyle.exitEffect;
+    const prevHasWordOverrides = Object.values(prevWordOverrides).some((w) =>
+      hasNonEmptyWordOverride(w),
+    );
+    const totalExitMs = computeTotalExitDurationMs(
+      prevText,
+      prevStyle.transitionDurationMs,
+      prevKinetic,
+      activeExitEffect,
+      prevHasWordOverrides,
+    );
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (prevText && style.exitEffect !== 'none') {
-      const exitId = seqRef.current;
+    // Sequential mode: wait until the previous slide has completely exited before entering the next
+    if (waitForExit && totalExitMs > 0) {
+      pendingEnterRef.current = nextLayer;
+
+      // If an exit is already playing (rapid navigation), just update the queued next slide
+      if (isExitingRef.current && exitTimerRef.current) {
+        return;
+      }
+
+      isExitingRef.current = true;
+      const exitId = seqRef.current - 1;
       setExitingLayer({
         id: exitId,
         text: prevText,
-        effect: style.exitEffect,
-        durationMs,
-        kinetic,
+        effect: activeExitEffect,
+        durationMs: prevStyle.transitionDurationMs,
+        style: prevStyle,
+        kinetic: prevKinetic,
         wordOverrides: prevWordOverrides,
       });
-      timer = setTimeout(() => {
+      setActiveLayer(null);
+
+      exitTimerRef.current = setTimeout(() => {
+        exitTimerRef.current = null;
+        isExitingRef.current = false;
+        const queued = pendingEnterRef.current;
+        pendingEnterRef.current = null;
+        setExitingLayer(null);
+        if (queued) {
+          setActiveLayer(queued);
+        }
+      }, totalExitMs + 30);
+      return;
+    }
+
+    // Simultaneous mode (or no previous text / exitEffect === 'none')
+    if (exitTimerRef.current) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    isExitingRef.current = false;
+    pendingEnterRef.current = null;
+
+    if (totalExitMs > 0) {
+      const exitId = seqRef.current - 1;
+      setExitingLayer({
+        id: exitId,
+        text: prevText,
+        effect: activeExitEffect,
+        durationMs: prevStyle.transitionDurationMs,
+        style: prevStyle,
+        kinetic: prevKinetic,
+        wordOverrides: prevWordOverrides,
+      });
+      exitTimerRef.current = setTimeout(() => {
+        exitTimerRef.current = null;
         setExitingLayer((curr) => (curr && curr.id === exitId ? null : curr));
-      }, durationMs + 160);
+      }, totalExitMs + 60);
     } else {
       setExitingLayer(null);
     }
 
-    seqRef.current += 1;
-    setActiveLayer({
-      id: seqRef.current,
-      text: effectiveText,
-      effect: effectiveText ? style.enterEffect : 'none',
-      durationMs,
-      kinetic,
-      wordOverrides,
-    });
-
-    return () => {
-      if (timer) clearTimeout(timer);
-    };
+    setActiveLayer(nextLayer);
   }, [
     effectiveText,
     revision,
     disableTransitions,
-    style.enterEffect,
-    style.exitEffect,
-    style.transitionDurationMs,
+    style,
     kinetic,
     wordOverrides,
   ]);
 
-  const baseTypographyStyle: React.CSSProperties = {
-    fontFamily: `"${style.fontFamily}", "Plus Jakarta Sans", sans-serif`,
-    fontSize: `${style.fontSizeVw}cqw`,
-    fontWeight: style.fontWeight,
-    color: style.textColor,
-    textTransform: style.uppercase ? 'uppercase' : 'none',
-    lineHeight: kinetic.lineHeight ?? 1.24,
-    letterSpacing: style.uppercase ? '0.03em' : '0.005em',
-    textShadow: buildStageTextShadow(style),
-    WebkitTextStroke: style.textStroke
-      ? `${(style.textStrokeWidth * 0.08).toFixed(3)}cqw ${style.textStrokeColor}`
+  const buildTypographyStyle = (targetStyle: SlideStyle, targetKinetic: KineticConfig): React.CSSProperties => ({
+    fontFamily: `"${targetStyle.fontFamily}", "Plus Jakarta Sans", sans-serif`,
+    fontSize: `${targetStyle.fontSizeVw}cqw`,
+    fontWeight: targetStyle.fontWeight,
+    color: targetStyle.textColor,
+    textTransform: targetStyle.uppercase ? 'uppercase' : 'none',
+    lineHeight: targetKinetic.lineHeight ?? 1.24,
+    letterSpacing: targetStyle.uppercase ? '0.03em' : '0.005em',
+    textShadow: buildStageTextShadow(targetStyle),
+    WebkitTextStroke: targetStyle.textStroke
+      ? `${(targetStyle.textStrokeWidth * 0.08).toFixed(3)}cqw ${targetStyle.textStrokeColor}`
       : undefined,
-    paintOrder: style.textStroke ? 'stroke fill' : undefined,
+    paintOrder: targetStyle.textStroke ? 'stroke fill' : undefined,
     wordBreak: 'break-word',
-  };
+  });
 
-  const getLineLayoutStyle = (line: KineticLine, totalLines: number): React.CSSProperties => {
-    const mode = kinetic.layoutMode;
+  const getLineLayoutStyle = (
+    line: KineticLine,
+    totalLines: number,
+    targetKinetic: KineticConfig,
+  ): React.CSSProperties => {
+    const mode = targetKinetic.layoutMode;
     if (mode === 'stepped') {
       const offsetPercent = line.lineIndex % 2 === 0 ? -9 : 9;
       return {
@@ -426,18 +505,20 @@ export function ProjectionStage({
     return {};
   };
 
-  const justifyClass =
-    style.textAlign === 'left'
+  const getJustifyClass = (targetStyle: SlideStyle) =>
+    targetStyle.textAlign === 'left'
       ? 'items-start text-left'
-      : style.textAlign === 'right'
+      : targetStyle.textAlign === 'right'
         ? 'items-end text-right'
         : 'items-center text-center';
 
   const renderKineticLayer = (layer: RenderLayer, phase: 'enter' | 'exit') => {
     if (!layer.text) return null;
 
+    const layerStyle = phase === 'enter' ? style : layer.style;
     const layerKinetic = phase === 'enter' ? kinetic : layer.kinetic;
     const layerWordOverrides = phase === 'enter' ? wordOverrides : layer.wordOverrides;
+    const layerJustifyClass = getJustifyClass(layerStyle);
     const lines = buildKineticLines(layer.text, layerKinetic.layoutMode);
     if (lines.length === 0) return null;
 
@@ -477,12 +558,13 @@ export function ProjectionStage({
 
     const posterBarStyle = buildPosterBarStyle(layerKinetic);
     const isSlideUpMask = phase === 'enter' && !disableTransitions && layer.effect === 'slide-up-mask';
-    const echoStrokeColor = layerKinetic.echoStrokeColor || style.textColor;
+    const echoStrokeColor = layerKinetic.echoStrokeColor || layerStyle.textColor;
 
     return (
       <div
         key={`${phase}-${layer.id}`}
-        className={`absolute inset-0 flex flex-col justify-center px-[7cqw] py-[5cqw] ${justifyClass}`}
+        data-stage-phase={phase}
+        className={`absolute inset-0 flex flex-col justify-center px-[7cqw] py-[5cqw] ${layerJustifyClass}`}
         style={
           blockAnimName
             ? {
@@ -495,9 +577,9 @@ export function ProjectionStage({
         }
       >
         <div
-          className={`flex w-full max-w-full flex-col select-none ${justifyClass}`}
+          className={`flex w-full max-w-full flex-col select-none ${layerJustifyClass}`}
           style={{
-            ...baseTypographyStyle,
+            ...buildTypographyStyle(layerStyle, layerKinetic),
             gap: `${layerKinetic.lineGapEm}em`,
           }}
         >
@@ -524,13 +606,21 @@ export function ProjectionStage({
                 ? line.lineIndex % 2 === 0
                   ? 'justify-start'
                   : 'justify-end'
-                : style.textAlign === 'left'
+                : layerStyle.textAlign === 'left'
                   ? 'justify-start'
-                  : style.textAlign === 'right'
+                  : layerStyle.textAlign === 'right'
                     ? 'justify-end'
                     : 'justify-center';
 
             const plainEchoText = stripHighlightMarkers(line.rawText);
+            const echoExitAnim =
+              phase === 'exit' &&
+              !disableTransitions &&
+              layer.effect !== 'none' &&
+              !blockAnimName &&
+              !lineAnimName
+                ? getExitAnimationName(layer.effect, line.lineIndex)
+                : undefined;
 
             const lineContent = (
               <span
@@ -568,7 +658,15 @@ export function ProjectionStage({
                               animationTimingFunction: easingCss,
                               animationFillMode: 'both',
                             }
-                          : undefined),
+                          : echoExitAnim
+                            ? {
+                                animationName: echoExitAnim,
+                                animationDuration: `${layer.durationMs}ms`,
+                                animationDelay: `${lineDelayMs}ms`,
+                                animationTimingFunction: easingCss,
+                                animationFillMode: 'both',
+                              }
+                            : undefined),
                       }}
                     >
                       {plainEchoText}
@@ -590,7 +688,15 @@ export function ProjectionStage({
                               animationTimingFunction: easingCss,
                               animationFillMode: 'both',
                             }
-                          : undefined),
+                          : echoExitAnim
+                            ? {
+                                animationName: echoExitAnim,
+                                animationDuration: `${layer.durationMs}ms`,
+                                animationDelay: `${lineDelayMs}ms`,
+                                animationTimingFunction: easingCss,
+                                animationFillMode: 'both',
+                              }
+                            : undefined),
                       }}
                     >
                       {plainEchoText}
@@ -621,8 +727,8 @@ export function ProjectionStage({
                             className="inline-block"
                             style={{
                               ...(chToken.highlighted
-                                ? {
-                                    fontFamily: `"${layerKinetic.accentFontFamily}", "${style.fontFamily}", sans-serif`,
+                                  ? {
+                                    fontFamily: `"${layerKinetic.accentFontFamily}", "${layerStyle.fontFamily}", sans-serif`,
                                     color: layerKinetic.accentColor,
                                     fontSize: `${layerKinetic.accentScale.toFixed(2)}em`,
                                     lineHeight: line.isHeroLine ? 0.98 : 1.08,
@@ -673,7 +779,7 @@ export function ProjectionStage({
                         const visualWordStyle = buildWordVisualStyle(
                           word,
                           line.isHeroLine,
-                          style,
+                          layerStyle,
                           layerKinetic,
                           override,
                           isEditorialLastWord,
@@ -765,7 +871,7 @@ export function ProjectionStage({
               <div
                 key={`line-${line.lineIndex}`}
                 className="max-w-full text-balance"
-                style={getLineLayoutStyle(line, lines.length)}
+                style={getLineLayoutStyle(line, lines.length, layerKinetic)}
               >
                 {lineContent}
               </div>
@@ -790,7 +896,7 @@ export function ProjectionStage({
 
       <div className="relative z-10 h-full w-full">
         {exitingLayer && renderKineticLayer(exitingLayer, 'exit')}
-        {renderKineticLayer(activeLayer, 'enter')}
+        {activeLayer && renderKineticLayer(activeLayer, 'enter')}
       </div>
 
       {/* Blackout curtain: hides both text and background smoothly */}

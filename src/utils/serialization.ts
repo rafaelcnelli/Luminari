@@ -206,6 +206,8 @@ export function sanitizeStyle(raw: unknown): SlideStyle {
         ? (s.exitEffect as TransitionEffect)
         : base.exitEffect,
     transitionDurationMs: clamp(Number(s.transitionDurationMs), 100, 1200, base.transitionDurationMs),
+    waitForExitBeforeEnter:
+      typeof s.waitForExitBeforeEnter === 'boolean' ? s.waitForExitBeforeEnter : true,
     kinetic: sanitizeKinetic(s.kinetic),
   };
 }

@@ -104,6 +104,8 @@ export interface SlideStyle {
   enterEffect: TransitionEffect;
   exitEffect: TransitionEffect;
   transitionDurationMs: number; // 100 to 1200
+  /** When true (default), waits for the previous slide to fully exit before entering the next slide. */
+  waitForExitBeforeEnter?: boolean;
   kinetic: KineticConfig;
 }
 
