@@ -58,7 +58,7 @@ export function DisplayPickerPopover({
       role="dialog"
       aria-label="Configuração de telas do PC e projeção"
       data-testid="display-picker-popover"
-      className="absolute right-0 top-full z-50 mt-2 w-[340px] sm:w-[376px] rounded-xl border border-[#2C3548] bg-[#121620] p-3.5 shadow-2xl space-y-3"
+      className="absolute right-0 top-full z-50 mt-2 w-[340px] max-w-[calc(100vw-1rem)] sm:w-[376px] rounded-xl border border-[#2C3548] bg-[#121620] p-3.5 shadow-2xl space-y-3"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2">

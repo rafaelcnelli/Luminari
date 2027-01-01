@@ -262,9 +262,11 @@ export function StyleInspectorPanel({
     ? 'BLACKOUT'
     : liveState.isCleared
       ? 'TEXTO LIMPO'
-      : liveState.totalSlides > 0
-        ? `NO AR · ${liveState.slideIndex + 1}/${liveState.totalSlides}`
-        : 'AGUARDANDO';
+      : liveState.bible
+        ? 'BÍBLIA NO AR'
+        : liveState.totalSlides > 0
+          ? `NO AR · ${liveState.slideIndex + 1}/${liveState.totalSlides}`
+          : 'AGUARDANDO';
 
   const statusColor = liveState.isBlackout
     ? 'text-red-400'
@@ -281,7 +283,7 @@ export function StyleInspectorPanel({
       className="flex h-full flex-col border-l border-[#232936] bg-[#11141B]"
     >
       {/* Top 16:9 Live Preview Monitor */}
-      <div className="shrink-0 border-b border-[#232936] p-3.5">
+      <div className="shrink-0 border-b border-[#232936] p-2.5 lg:p-3.5">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-white">Preview Ao Vivo</span>
           <span className={`font-mono-tabular text-[11px] font-semibold ${statusColor}`}>
@@ -289,12 +291,14 @@ export function StyleInspectorPanel({
           </span>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-[#2A3244] bg-black">
+        <div className="mx-auto w-full max-w-[290px] sm:max-w-[380px] lg:max-w-none overflow-hidden rounded-lg border border-[#2A3244] bg-black">
           <ProjectionStage
             testId="operator-live-preview"
             slideText={liveState.slideText}
             style={liveState.style}
             wordOverrides={liveState.wordOverrides}
+            bible={liveState.bible}
+            showTransparentCheckerboard
             isBlackout={liveState.isBlackout}
             isCleared={liveState.isCleared}
             revision={liveState.revision}
@@ -303,9 +307,17 @@ export function StyleInspectorPanel({
         </div>
 
         <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#7C889F]">
-          <span className="truncate">{liveState.songTitle || 'Sem música ativa'}</span>
+          <span className="truncate">
+            {liveState.bible
+              ? `Bíblia · ${liveState.bible.reference}`
+              : liveState.songTitle || 'Sem música ativa'}
+          </span>
           <span className="font-mono-tabular shrink-0">
-            {liveState.styleMode === 'custom' ? 'Personalizada' : 'Global'} · 16:9
+            {liveState.bible
+              ? liveState.bible.layout === 'lower-third'
+                ? 'Lower Third · OBS'
+                : 'Bíblia · 16:9'
+              : `${liveState.styleMode === 'custom' ? 'Personalizada' : 'Global'} · 16:9`}
           </span>
         </div>
       </div>
@@ -330,7 +342,7 @@ export function StyleInspectorPanel({
       ) : (
         <>
           {/* Style Target Scope Header */}
-          <div className="shrink-0 border-b border-[#232936] bg-[#0D1017] px-3.5 py-2.5">
+          <div className="shrink-0 border-b border-[#232936] bg-[#0D1017] px-3 py-2 lg:px-3.5 lg:py-2.5">
             {!song || !isCustomMode ? (
               <div className="flex items-start gap-2">
                 <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-400" />
@@ -448,7 +460,7 @@ export function StyleInspectorPanel({
           </div>
 
           {/* Scrollable Tab Controls */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
+          <div className="flex-1 overflow-y-auto p-3 lg:p-3.5 space-y-3 lg:space-y-3.5">
             {activeTab === 'typography' && (
               <>
                 {/* Google Fonts Selector */}
@@ -587,7 +599,7 @@ export function StyleInspectorPanel({
                 </div>
 
                 {/* Alignment & Text Color */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                   <div className="space-y-1.5">
                     <span className="block text-xs font-medium text-[#CBD5E1]">Alinhamento</span>
                     <div className="grid grid-cols-3 gap-1 rounded-md border border-[#232936] bg-[#0B0E14] p-0.5">
@@ -622,7 +634,7 @@ export function StyleInspectorPanel({
                     <label htmlFor="text-color-picker" className="block text-xs font-medium text-[#CBD5E1]">
                       Cor do texto
                     </label>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <input
                         id="text-color-picker"
                         type="color"
@@ -632,7 +644,7 @@ export function StyleInspectorPanel({
                         }
                         className="h-8 w-9 cursor-pointer rounded border border-[#2A3244] bg-[#0B0E14] p-0.5"
                       />
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
                         {TEXT_SWATCHES.map((hex) => (
                           <button
                             key={hex}

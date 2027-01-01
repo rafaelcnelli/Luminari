@@ -41,6 +41,18 @@ import {
   queryContainsChristianTerm,
   scoreChristianRelevance,
 } from './lyricsSearch';
+import {
+  BIBLE_BOOKS,
+  BIBLE_TRANSLATIONS,
+  createDefaultBibleSettings,
+} from './bibleData';
+import {
+  buildBibleProjectionPayload,
+  buildBibleSongForSetlist,
+  formatBibleReference,
+  parseBibleReference,
+  stripBibleHtml,
+} from './bibleService';
 
 test('parseLyricsToSlides splits by blank lines (double-newline mode)', () => {
   const lyrics = 'Linha 1\nLinha 2\n\nLinha 3\nLinha 4\n\n\nLinha 5';
@@ -624,3 +636,97 @@ test('waitForExitBeforeEnter defaults to true and round-trips false through JSON
     assert.equal(falseParsed.data.globalStyle.waitForExitBeforeEnter, false);
   }
 });
+
+test('Bible parser handles Portuguese references, ranges, accents, and full 66-book canon', () => {
+  assert.equal(BIBLE_BOOKS.length, 66);
+  assert.equal(BIBLE_TRANSLATIONS[0].code, 'ARA');
+
+  const jo = parseBibleReference('Jo 3:16');
+  assert.ok(jo);
+  assert.equal(jo.book.name, 'João');
+  assert.equal(jo.chapter, 3);
+  assert.equal(jo.startVerse, 16);
+  assert.equal(jo.endVerse, 16);
+
+  const range = parseBibleReference('Sl 23:1-4');
+  assert.ok(range);
+  assert.equal(range.book.name, 'Salmos');
+  assert.equal(range.chapter, 23);
+  assert.equal(range.startVerse, 1);
+  assert.equal(range.endVerse, 4);
+
+  const numberedBook = parseBibleReference('1Co 13 4-7');
+  assert.ok(numberedBook);
+  assert.equal(numberedBook.book.name, '1 Coríntios');
+  assert.equal(numberedBook.chapter, 13);
+  assert.equal(numberedBook.startVerse, 4);
+  assert.equal(numberedBook.endVerse, 7);
+
+  const jobAccent = parseBibleReference('Jó 42:2');
+  assert.ok(jobAccent);
+  assert.equal(jobAccent.book.name, 'Jó');
+
+  // Plain text keyword query should return null so full-text search triggers
+  assert.equal(parseBibleReference('amou o mundo'), null);
+
+  assert.equal(
+    stripBibleHtml("Porque Deus amou<sup>ⓩ</sup> <mark>o mundo</mark><br/>e deu <S>123</S>Seu Filho."),
+    'Porque Deus amou o mundo e deu Seu Filho.',
+  );
+
+  assert.equal(formatBibleReference('João', 3, 16, 16, 'ARA'), 'João 3:16 · ARA');
+  assert.equal(formatBibleReference('Salmos', 23, 1, 6, 'NTLH'), 'Salmos 23:1-6 · NTLH');
+});
+
+test('Bible payload, Send to Setlist conversion, and BibleSettings JSON round-trip work cleanly', () => {
+  const settings = createDefaultBibleSettings({
+    translation: 'NAA',
+    layout: 'lower-third',
+    theme: 'warm-gold',
+    obsBackground: 'chroma-green',
+    fontFamily: 'Inter',
+    fontScale: 1.1,
+  });
+
+  const joao = BIBLE_BOOKS.find((b) => b.id === 43)!;
+  const verses = [
+    { verse: 16, text: 'Porque Deus amou o mundo de tal maneira.' },
+    { verse: 17, text: 'Porquanto Deus enviou o seu Filho ao mundo.' },
+  ];
+
+  const payload = buildBibleProjectionPayload({
+    book: joao,
+    chapter: 3,
+    verses,
+    settings,
+  });
+  assert.equal(payload.reference, 'João 3:16-17 · NAA');
+  assert.equal(payload.layout, 'lower-third');
+  assert.equal(payload.obsBackground, 'chroma-green');
+
+  const setlistSong = buildBibleSongForSetlist({
+    book: joao,
+    chapter: 3,
+    verses,
+    settings,
+    globalStyle: createDefaultStyle(),
+  });
+  assert.equal(setlistSong.title, 'Bíblia · João 3:16-17 · NAA');
+  assert.equal(setlistSong.styleMode, 'custom');
+  const slides = parseLyricsToSlides(setlistSong.lyrics, setlistSong.splitMode);
+  assert.equal(slides.length, 2);
+  assert.ok(slides[0].includes('*João 3:16 · NAA*'));
+
+  // BibleSettings persists through JSON export/import
+  const pres = createInitialPresentation();
+  pres.bibleSettings = settings;
+  const parsed = parsePresentationJson(exportPresentationToJson(pres));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.data.bibleSettings?.translation, 'NAA');
+    assert.equal(parsed.data.bibleSettings?.layout, 'lower-third');
+    assert.equal(parsed.data.bibleSettings?.obsBackground, 'chroma-green');
+    assert.equal(parsed.data.bibleSettings?.theme, 'warm-gold');
+  }
+});
+

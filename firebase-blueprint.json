@@ -1,0 +1,421 @@
+{
+  "entities": {
+    "RemoteSession": {
+      "title": "RemoteSession",
+      "description": "Live PC-to-Phone remote presentation room controlling a connected datashow.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session host."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the session host (non-PII)."
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Current worship service or event title."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "closed"],
+          "description": "Lifecycle status of the remote session."
+        },
+        "hostDeviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Label identifying the PC hosting the datashow."
+        },
+        "allowCollaborators": {
+          "type": "boolean",
+          "description": "Whether other signed-in devices with the room code may join as controllers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the session was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last session metadata update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerName",
+        "projectName",
+        "status",
+        "hostDeviceLabel",
+        "allowCollaborators",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SessionMember": {
+      "title": "SessionMember",
+      "description": "Authenticated device/user authorized to control a live session.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Public display name shown in the connected devices list."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["host", "controller"],
+          "description": "Session permission role."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Friendly device label such as Celular or PC."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when member joined."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the member's last presence update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "role",
+        "deviceLabel",
+        "joinedAt",
+        "lastSeenAt"
+      ]
+    },
+    "LiveStateDoc": {
+      "title": "LiveStateDoc",
+      "description": "Real-time live slide, Bible verse, blackout, and clear state synced to the PC datashow.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Parent session code."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Session host UID."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who triggered this live change."
+        },
+        "updatedByClient": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique browser tab/device client ID to avoid echo loops."
+        },
+        "songId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Active song ID or empty string when none."
+        },
+        "songTitle": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Active song or Bible title."
+        },
+        "styleMode": {
+          "type": "string",
+          "enum": ["global", "custom"],
+          "description": "Style resolution mode of the active slide."
+        },
+        "slideIndex": {
+          "type": "integer",
+          "description": "Zero-based active slide index."
+        },
+        "totalSlides": {
+          "type": "integer",
+          "description": "Total slides in active song."
+        },
+        "slideText": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Rendered text of the active slide."
+        },
+        "style": {
+          "type": "object",
+          "description": "Native Firestore Map containing active SlideStyle."
+        },
+        "wordOverrides": {
+          "type": "object",
+          "description": "Native Firestore Map containing per-word overrides."
+        },
+        "usedFonts": {
+          "type": "array",
+          "description": "Bounded list (max 20) of Google Font names used on the live slide."
+        },
+        "isBlackout": {
+          "type": "boolean",
+          "description": "Whether the datashow is blacked out."
+        },
+        "isCleared": {
+          "type": "boolean",
+          "description": "Whether text is cleared while keeping background."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Monotonic animation revision counter."
+        },
+        "bible": {
+          "type": "object",
+          "description": "Nullable native Firestore Map for live Bible projection payload."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of this live state update."
+        }
+      },
+      "required": [
+        "sessionId",
+        "ownerId",
+        "updatedBy",
+        "updatedByClient",
+        "songId",
+        "songTitle",
+        "styleMode",
+        "slideIndex",
+        "totalSlides",
+        "slideText",
+        "style",
+        "wordOverrides",
+        "usedFonts",
+        "isBlackout",
+        "isCleared",
+        "revision",
+        "bible",
+        "updatedAt"
+      ]
+    },
+    "SessionConfigDoc": {
+      "title": "SessionConfigDoc",
+      "description": "Shared presentation settings, global style, Bible settings, and setlist song order.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Parent session code."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Session host UID."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who updated config."
+        },
+        "updatedByClient": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique client ID to avoid echo loops."
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Event or worship service name."
+        },
+        "autoAdvanceNextSong": {
+          "type": "boolean",
+          "description": "Whether advancing past the last slide moves to the next song."
+        },
+        "globalStyle": {
+          "type": "object",
+          "description": "Native Firestore Map of the shared Global SlideStyle."
+        },
+        "bibleSettings": {
+          "type": "object",
+          "description": "Native Firestore Map of the shared BibleSettings."
+        },
+        "songOrder": {
+          "type": "array",
+          "description": "Bounded ordered list (max 100) of song document IDs in the setlist."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of this configuration update."
+        }
+      },
+      "required": [
+        "sessionId",
+        "ownerId",
+        "updatedBy",
+        "updatedByClient",
+        "projectName",
+        "autoAdvanceNextSong",
+        "globalStyle",
+        "bibleSettings",
+        "songOrder",
+        "updatedAt"
+      ]
+    },
+    "RemoteSongDoc": {
+      "title": "RemoteSongDoc",
+      "description": "Individual song document synchronized across PC and mobile controllers.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Parent session code."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Session host UID."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who created/updated this song."
+        },
+        "updatedByClient": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique client ID to avoid echo loops."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Song ID matching the document ID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Song title."
+        },
+        "lyrics": {
+          "type": "string",
+          "maxLength": 40000,
+          "description": "Raw song lyrics."
+        },
+        "splitMode": {
+          "type": "string",
+          "enum": ["double-newline", "single-newline"],
+          "description": "Slide splitting mode."
+        },
+        "styleMode": {
+          "type": "string",
+          "enum": ["global", "custom"],
+          "description": "Whether song uses global or custom style."
+        },
+        "customStyle": {
+          "type": "object",
+          "description": "Nullable native Firestore Map for song custom style."
+        },
+        "slideOverrides": {
+          "type": "object",
+          "description": "Native Firestore Map for slide and word overrides."
+        },
+        "orderIndex": {
+          "type": "integer",
+          "description": "Sort index within the setlist."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of this song update."
+        }
+      },
+      "required": [
+        "sessionId",
+        "ownerId",
+        "updatedBy",
+        "updatedByClient",
+        "id",
+        "title",
+        "lyrics",
+        "splitMode",
+        "styleMode",
+        "customStyle",
+        "slideOverrides",
+        "orderIndex",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/remoteSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/RemoteSession" },
+      "description": "Live remote control rooms created by a PC operator and joined by mobile controllers."
+    },
+    "/remoteSessions/{sessionId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/SessionMember" },
+      "description": "Authorized host and controller devices participating in a live remote session."
+    },
+    "/remoteSessions/{sessionId}/state/live": {
+      "schema": { "$ref": "#/entities/LiveStateDoc" },
+      "description": "Single real-time projection state document bridging phone controls to the PC datashow."
+    },
+    "/remoteSessions/{sessionId}/state/config": {
+      "schema": { "$ref": "#/entities/SessionConfigDoc" },
+      "description": "Shared presentation settings, global style, Bible settings, and setlist ordering."
+    },
+    "/remoteSessions/{sessionId}/songs/{songId}": {
+      "schema": { "$ref": "#/entities/RemoteSongDoc" },
+      "description": "Synchronized setlist songs for the live session."
+    }
+  }
+}

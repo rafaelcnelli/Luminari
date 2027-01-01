@@ -153,10 +153,10 @@ export function PresenterModeView({
       role="region"
       aria-label="Modo Apresentador estilo PowerPoint"
       data-testid="presenter-mode-view"
-      className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-[#080A0F] text-[#F1F5F9]"
+      className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#080A0F] text-[#F1F5F9]"
     >
       {/* Top Presenter Telemetry & Display Control Bar */}
-      <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[#222836] bg-[#10131B] px-4">
+      <header className="flex h-12 sm:h-13 shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-[#222836] bg-[#10131B] px-2.5 sm:px-4">
         {/* Left: Presenter Timer & Wall Clock */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-1.5 rounded-md border border-[#232A3A] bg-[#0B0E15] px-2.5 py-1">
@@ -268,7 +268,7 @@ export function PresenterModeView({
       </header>
 
       {/* Main Split Presenter Desk (PowerPoint Proportions: Large Live Left + Next Slide & Cues Right) */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden p-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(310px,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:gap-4 overflow-y-auto p-2.5 sm:p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,1fr)] lg:overflow-hidden xl:grid-cols-[minmax(0,1.65fr)_minmax(310px,1fr)]">
         {/* LEFT COLUMN: Active Live Slide (No Ar) + Primary Transport Bar */}
         <section
           aria-label="Slide atual no ar"
@@ -299,6 +299,8 @@ export function PresenterModeView({
                 slideText={liveState.slideText}
                 style={liveState.style}
                 wordOverrides={liveState.wordOverrides}
+                bible={liveState.bible}
+                showTransparentCheckerboard
                 isBlackout={liveState.isBlackout}
                 isCleared={liveState.isCleared}
                 revision={liveState.revision}
@@ -319,14 +321,14 @@ export function PresenterModeView({
           </div>
 
           {/* Classic PowerPoint Transport & Stage Tools Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#222836] bg-[#10131B] px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#222836] bg-[#10131B] px-2.5 py-2 sm:px-3 sm:py-2.5">
             {/* Prev / Counter / Next */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 data-testid="presenter-prev-btn"
                 onClick={onPrevSlide}
-                className="flex items-center gap-1.5 rounded-lg border border-[#2C3548] bg-[#181E2B] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:border-blue-500/70 hover:bg-[#212A3D]"
+                className="flex items-center gap-1 sm:gap-1.5 rounded-lg border border-[#2C3548] bg-[#181E2B] px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-xs font-semibold text-white transition-colors hover:border-blue-500/70 hover:bg-[#212A3D]"
               >
                 <ChevronLeft className="h-4 w-4" />
                 <span>Anterior</span>
@@ -335,7 +337,7 @@ export function PresenterModeView({
                 type="button"
                 data-testid="presenter-next-btn"
                 onClick={onNextSlide}
-                className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+                className="flex items-center gap-1 sm:gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 sm:px-4 sm:py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
               >
                 <span>Próximo</span>
                 <ChevronRight className="h-4 w-4" />
@@ -349,14 +351,14 @@ export function PresenterModeView({
                 data-testid="presenter-blackout-btn"
                 onClick={onToggleBlackout}
                 aria-pressed={isBlackout}
-                className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1 sm:gap-1.5 rounded-lg border px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-medium transition-colors ${
                   isBlackout
                     ? 'border-red-500 bg-red-600 text-white'
                     : 'border-[#2A3244] bg-[#161B26] text-[#CBD5E1] hover:border-[#3E4B68] hover:text-white'
                 }`}
               >
                 <MonitorOff className="h-3.5 w-3.5" />
-                <span>Blackout</span>
+                <span className="hidden sm:inline">Blackout</span>
                 <span className="font-mono-tabular text-[10px] opacity-75">B</span>
               </button>
 
@@ -365,14 +367,14 @@ export function PresenterModeView({
                 data-testid="presenter-clear-btn"
                 onClick={onToggleClear}
                 aria-pressed={isCleared}
-                className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1 sm:gap-1.5 rounded-lg border px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-medium transition-colors ${
                   isCleared
                     ? 'border-amber-500 bg-amber-600 text-white'
                     : 'border-[#2A3244] bg-[#161B26] text-[#CBD5E1] hover:border-[#3E4B68] hover:text-white'
                 }`}
               >
                 <Eraser className="h-3.5 w-3.5" />
-                <span>Limpar</span>
+                <span className="hidden sm:inline">Limpar</span>
                 <span className="font-mono-tabular text-[10px] opacity-75">C</span>
               </button>
 
@@ -380,7 +382,7 @@ export function PresenterModeView({
                 type="button"
                 onClick={onReplayAnimation}
                 title="Reexecutar animação de entrada do slide atual (R)"
-                className="flex items-center gap-1.5 rounded-lg border border-[#2A3244] bg-[#161B26] px-3 py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#3E4B68] hover:text-white"
+                className="flex items-center gap-1 sm:gap-1.5 rounded-lg border border-[#2A3244] bg-[#161B26] px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#3E4B68] hover:text-white"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span className="hidden xl:inline">Reanimar</span>
@@ -392,7 +394,7 @@ export function PresenterModeView({
                 data-testid="presenter-all-slides-btn"
                 onClick={() => setShowAllSlidesOverlay(true)}
                 title="Ver todos os slides em grade (G)"
-                className="flex items-center gap-1.5 rounded-lg border border-[#2A3244] bg-[#161B26] px-3 py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-blue-500/60 hover:text-white"
+                className="flex items-center gap-1 sm:gap-1.5 rounded-lg border border-[#2A3244] bg-[#161B26] px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-blue-500/60 hover:text-white"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
                 <span className="hidden xl:inline">Todos os Slides</span>
@@ -405,7 +407,7 @@ export function PresenterModeView({
         {/* RIGHT COLUMN: Next Slide Preview + Quick Cue / Setlist Navigator */}
         <aside
           aria-label="Próximo slide e roteiro"
-          className="flex min-h-0 flex-col gap-3 overflow-hidden"
+          className="flex min-h-0 flex-col gap-3 lg:overflow-hidden"
         >
           {/* Next Slide Preview Card */}
           <div className="shrink-0 rounded-xl border border-[#222836] bg-[#10131B] p-3 space-y-2">
@@ -490,7 +492,7 @@ export function PresenterModeView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+            <div className="max-h-[280px] flex-1 overflow-y-auto p-2 space-y-1.5 lg:max-h-none">
               {cueTab === 'slides' ? (
                 liveSong && liveSlides.length > 0 ? (
                   liveSlides.map((text, idx) => {
@@ -566,7 +568,7 @@ export function PresenterModeView({
       </div>
 
       {/* Bottom Slide Filmstrip (PowerPoint Slide Navigator Strip) */}
-      <footer className="shrink-0 border-t border-[#222836] bg-[#0D1017] px-4 py-2">
+      <footer className="shrink-0 border-t border-[#222836] bg-[#0D1017] px-2.5 py-1.5 sm:px-4 sm:py-2">
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
           {liveSong &&
             liveSlides.map((text, idx) => {
@@ -577,7 +579,7 @@ export function PresenterModeView({
                   type="button"
                   onClick={() => onProjectSlide(liveSong.id, idx)}
                   aria-pressed={isCurrent}
-                  className={`w-44 shrink-0 rounded-md border px-2.5 py-1.5 text-left transition-colors ${
+                  className={`w-32 sm:w-44 shrink-0 rounded-md border px-2 sm:px-2.5 py-1.5 text-left transition-colors ${
                     isCurrent
                       ? 'border-red-500 bg-[#231419] text-white'
                       : 'border-[#232936] bg-[#121620] text-[#CBD5E1] hover:border-[#3A4660]'

@@ -150,14 +150,14 @@ export function CenterWorkspace({
   return (
     <section className="flex h-full min-w-0 flex-col bg-[#090B0F]">
       {/* Central Workspace Header */}
-      <div className="flex flex-col gap-2.5 border-b border-[#232936] bg-[#0D1017] px-4 sm:px-5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 border-b border-[#232936] bg-[#0D1017] px-3 sm:px-5 py-2 sm:py-2.5 sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-stretch xl:flex-row xl:items-center xl:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h1 className="truncate text-base font-semibold text-white">{song.title}</h1>
+            <h1 className="truncate text-sm sm:text-base font-semibold text-white">{song.title}</h1>
             <span aria-hidden="true" className="text-[#3A4356] shrink-0">
               ·
             </span>
-            <span className="font-mono-tabular text-xs text-[#8E9BB0] whitespace-nowrap shrink-0">
+            <span className="font-mono-tabular text-[11px] sm:text-xs text-[#8E9BB0] whitespace-nowrap shrink-0">
               {slides.length} {slides.length === 1 ? 'slide' : 'slides'}
             </span>
           </div>
@@ -177,14 +177,15 @@ export function CenterWorkspace({
               onTabChange('grid');
               onSelectWords([]);
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'grid'
                 ? 'bg-[#222A3B] text-white'
                 : 'text-[#8E9BB0] hover:text-white'
             }`}
           >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span>Grade de Slides</span>
+            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">Slides</span>
+            <span className="hidden sm:inline">Grade de Slides</span>
           </button>
           <button
             type="button"
@@ -194,39 +195,41 @@ export function CenterWorkspace({
               onTabChange('editor');
               onSelectWords([]);
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'editor'
                 ? 'bg-[#222A3B] text-white'
                 : 'text-[#8E9BB0] hover:text-white'
             }`}
           >
-            <FileEdit className="h-3.5 w-3.5" />
-            <span>Editar Letra</span>
+            <FileEdit className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">Letra</span>
+            <span className="hidden sm:inline">Editar Letra</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'studio'}
             onClick={() => onTabChange('studio')}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'studio'
                 ? 'bg-purple-600/30 text-purple-100 ring-1 ring-purple-500/50'
                 : 'text-[#8E9BB0] hover:text-white'
             }`}
           >
-            <Wand2 className="h-3.5 w-3.5" />
-            <span>Estúdio do Slide</span>
+            <Wand2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">Estúdio</span>
+            <span className="hidden sm:inline">Estúdio do Slide</span>
           </button>
         </div>
       </div>
 
       {/* Global vs Custom Song Mode Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232936] bg-[#11141B] px-4 sm:px-5 py-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232936] bg-[#11141B] px-3 sm:px-5 py-1.5 sm:py-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div
             role="group"
             aria-label="Modo visual da música"
-            className="flex items-center gap-1 rounded-md border border-[#252C3B] bg-[#0B0E14] p-0.5"
+            className="grid grid-cols-2 sm:flex w-full sm:w-auto items-center gap-1 rounded-md border border-[#252C3B] bg-[#0B0E14] p-0.5"
           >
             <button
               type="button"
@@ -237,27 +240,29 @@ export function CenterWorkspace({
                 setConfirmingReset(false);
                 setSavingPreset(false);
               }}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 rounded px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
                 !isCustomMode
                   ? 'bg-[#222A3B] text-white'
                   : 'text-[#8E9BB0] hover:text-white'
               }`}
             >
-              <Globe className="h-3.5 w-3.5" />
-              <span>Usar Padrão Global</span>
+              <Globe className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">Padrão Global</span>
+              <span className="hidden sm:inline">Usar Padrão Global</span>
             </button>
             <button
               type="button"
               aria-pressed={isCustomMode}
               onClick={() => onSetSongStyleMode('custom')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 rounded px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
                 isCustomMode
                   ? 'bg-purple-600/30 text-purple-100'
                   : 'text-[#8E9BB0] hover:text-white'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Usar Versão Personalizada</span>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">Personalizada</span>
+              <span className="hidden sm:inline">Usar Versão Personalizada</span>
             </button>
           </div>
 
@@ -353,9 +358,9 @@ export function CenterWorkspace({
 
       {/* Main Content Area */}
       {activeTab === 'grid' ? (
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5">
           {slides.length === 0 ? (
-            <div className="flex h-full min-h-[260px] flex-col items-center justify-center rounded-xl border border-dashed border-[#262D3D] p-8 text-center">
+            <div className="flex h-full min-h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-[#262D3D] p-6 sm:p-8 text-center">
               <p className="text-sm font-medium text-[#CBD5E1]">Esta música ainda não tem slides</p>
               <p className="mt-1 text-xs text-[#7C889F]">
                 Abra a aba Editar Letra e separe as estrofes com linhas em branco.
@@ -371,7 +376,7 @@ export function CenterWorkspace({
           ) : (
             <div
               data-testid="slides-grid"
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3"
             >
               {slides.map((text, index) => {
                 const isLive = isSongLive && liveSlideIndex === index;
@@ -614,12 +619,12 @@ export function CenterWorkspace({
       )}
 
       {/* Bottom Live Control Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-4 border-t border-[#232936] bg-[#11141B] px-5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 sm:gap-4 border-t border-[#232936] bg-[#11141B] px-3 sm:px-5 py-2 sm:py-2.5">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onPrevSlide}
-            className="flex items-center gap-1 rounded-md border border-[#262D3D] bg-[#171C27] px-3 py-1.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#3A4660] hover:text-white whitespace-nowrap"
+            className="flex items-center gap-1 rounded-md border border-[#262D3D] bg-[#171C27] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#3A4660] hover:text-white whitespace-nowrap"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             <span>Anterior</span>
@@ -627,14 +632,14 @@ export function CenterWorkspace({
           <button
             type="button"
             onClick={onNextSlide}
-            className="flex items-center gap-1 rounded-md border border-[#262D3D] bg-[#171C27] px-3 py-1.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#3A4660] hover:text-white whitespace-nowrap"
+            className="flex items-center gap-1 rounded-md border border-[#262D3D] bg-[#171C27] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#3A4660] hover:text-white whitespace-nowrap"
           >
             <span>Próximo</span>
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="hidden lg:flex items-center gap-3 text-[11px] text-[#7C889F]">
+        <div className="hidden xl:flex items-center gap-3 text-[11px] text-[#7C889F]">
           <span>
             <kbd className="font-mono-tabular text-[#CBD5E1]">← →</kbd> /{' '}
             <kbd className="font-mono-tabular text-[#CBD5E1]">Espaço</kbd> navegar

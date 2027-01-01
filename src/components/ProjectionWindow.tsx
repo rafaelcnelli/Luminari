@@ -241,19 +241,33 @@ export function ProjectionWindow() {
     };
   }, [toggleFullscreen]);
 
+  const isTransparentObs =
+    liveState.bible?.layout === 'lower-third' && liveState.bible?.obsBackground === 'transparent';
+
+  useEffect(() => {
+    if (isTransparentObs) {
+      document.documentElement.style.background = 'transparent';
+      document.body.style.background = 'transparent';
+    } else {
+      document.documentElement.style.background = '#000000';
+      document.body.style.background = '#000000';
+    }
+  }, [isTransparentObs]);
+
   return (
     <main
       onDoubleClick={toggleFullscreen}
       aria-label="Tela de projeção limpa"
-      className={`fixed inset-0 h-screen w-screen overflow-hidden bg-black ${
-        isFullscreen || !showFullscreenHint ? 'cursor-none' : 'cursor-default'
-      }`}
+      className={`fixed inset-0 h-screen w-screen overflow-hidden ${
+        isTransparentObs ? 'bg-transparent' : 'bg-black'
+      } ${isFullscreen || !showFullscreenHint ? 'cursor-none' : 'cursor-default'}`}
     >
       <ProjectionStage
         testId="projection-window-stage"
         slideText={liveState.slideText}
         style={liveState.style}
         wordOverrides={liveState.wordOverrides}
+        bible={liveState.bible}
         isBlackout={liveState.isBlackout}
         isCleared={liveState.isCleared}
         revision={liveState.revision}

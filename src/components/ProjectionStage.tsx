@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
+  BibleProjectionPayload,
   KineticConfig,
   KineticEasing,
   SlideStyle,
   TransitionEffect,
   WordOverride,
 } from '../types/presentation';
+import { BIBLE_THEMES } from '../utils/bibleData';
 import { createDefaultKineticConfig } from '../utils/defaultData';
 import { loadGoogleFonts } from '../utils/googleFonts';
 import {
@@ -23,6 +25,8 @@ interface ProjectionStageProps {
   slideText: string;
   style: SlideStyle;
   wordOverrides?: Record<number, WordOverride>;
+  bible?: BibleProjectionPayload | null;
+  showTransparentCheckerboard?: boolean;
   isBlackout?: boolean;
   isCleared?: boolean;
   revision?: number;
@@ -40,6 +44,7 @@ interface RenderLayer {
   style: SlideStyle;
   kinetic: KineticConfig;
   wordOverrides: Record<number, WordOverride>;
+  bible?: BibleProjectionPayload | null;
 }
 
 const EMPTY_WORD_OVERRIDES: Record<number, WordOverride> = {};
@@ -268,6 +273,8 @@ export function ProjectionStage({
   slideText,
   style,
   wordOverrides = EMPTY_WORD_OVERRIDES,
+  bible = null,
+  showTransparentCheckerboard = false,
   isBlackout = false,
   isCleared = false,
   revision = 0,
@@ -278,16 +285,24 @@ export function ProjectionStage({
 }: ProjectionStageProps) {
   const kinetic = style.kinetic ?? createDefaultKineticConfig();
 
-  // Dynamically load every Google Font referenced by base style, kinetic accent, and individual words
+  // Dynamically load every Google Font referenced by base style, kinetic accent, words, and Bible mode
   const slideFonts = collectSlideFonts(style, wordOverrides);
-  const fontsKey = slideFonts.join('|');
+  const allFonts = bible
+    ? Array.from(new Set([...slideFonts, bible.fontFamily, 'Montserrat']))
+    : slideFonts;
+  const fontsKey = allFonts.join('|');
   useEffect(() => {
     if (fontsKey) {
       loadGoogleFonts(fontsKey.split('|'));
     }
   }, [fontsKey]);
 
-  const effectiveText = isCleared ? '' : slideText;
+  const effectiveBible = isCleared ? null : bible;
+  const effectiveText = isCleared
+    ? ''
+    : effectiveBible
+      ? `${effectiveBible.reference}\n${effectiveBible.verses.map((v) => v.text).join(' ')}`
+      : slideText;
 
   const seqRef = useRef(1);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -299,12 +314,14 @@ export function ProjectionStage({
     style: SlideStyle;
     kinetic: KineticConfig;
     wordOverrides: Record<number, WordOverride>;
+    bible: BibleProjectionPayload | null;
   }>({
     text: effectiveText,
     revision,
     style,
     kinetic,
     wordOverrides,
+    bible: effectiveBible,
   });
 
   const [activeLayer, setActiveLayer] = useState<RenderLayer | null>(() => ({
@@ -315,6 +332,7 @@ export function ProjectionStage({
     style,
     kinetic,
     wordOverrides,
+    bible: effectiveBible,
   }));
   const [exitingLayer, setExitingLayer] = useState<RenderLayer | null>(null);
 
@@ -332,10 +350,24 @@ export function ProjectionStage({
     const prev = prevStateRef.current;
     const textChanged = prev.text !== effectiveText;
     const revisionChanged = prev.revision !== revision;
+    const bibleIdentityPrev = prev.bible
+      ? `${prev.bible.reference}|${prev.bible.layout}`
+      : '';
+    const bibleIdentityNext = effectiveBible
+      ? `${effectiveBible.reference}|${effectiveBible.layout}`
+      : '';
+    const bibleChanged = bibleIdentityPrev !== bibleIdentityNext;
 
-    if (!textChanged && !revisionChanged) {
-      // Keep refs fresh for style/word tweaks on the current slide
-      prevStateRef.current = { text: effectiveText, revision, style, kinetic, wordOverrides };
+    if (!textChanged && !revisionChanged && !bibleChanged) {
+      // Keep refs fresh for style/word/Bible theme tweaks on the current slide
+      prevStateRef.current = {
+        text: effectiveText,
+        revision,
+        style,
+        kinetic,
+        wordOverrides,
+        bible: effectiveBible,
+      };
       return;
     }
 
@@ -343,7 +375,15 @@ export function ProjectionStage({
     const prevStyle = prev.style;
     const prevKinetic = prev.kinetic;
     const prevWordOverrides = prev.wordOverrides;
-    prevStateRef.current = { text: effectiveText, revision, style, kinetic, wordOverrides };
+    const prevBible = prev.bible;
+    prevStateRef.current = {
+      text: effectiveText,
+      revision,
+      style,
+      kinetic,
+      wordOverrides,
+      bible: effectiveBible,
+    };
 
     const waitForExit = style.waitForExitBeforeEnter !== false;
 
@@ -351,11 +391,12 @@ export function ProjectionStage({
     const nextLayer: RenderLayer = {
       id: seqRef.current,
       text: effectiveText,
-      effect: effectiveText && !disableTransitions ? style.enterEffect : 'none',
-      durationMs: style.transitionDurationMs,
+      effect: effectiveText && !disableTransitions ? (effectiveBible ? 'fade' : style.enterEffect) : 'none',
+      durationMs: effectiveBible ? 360 : style.transitionDurationMs,
       style,
       kinetic,
       wordOverrides,
+      bible: effectiveBible,
     };
 
     if (disableTransitions) {
@@ -370,17 +411,21 @@ export function ProjectionStage({
       return;
     }
 
-    const activeExitEffect = prevStyle.exitEffect;
+    const activeExitEffect: TransitionEffect = prevBible ? 'fade' : prevStyle.exitEffect;
     const prevHasWordOverrides = Object.values(prevWordOverrides).some((w) =>
       hasNonEmptyWordOverride(w),
     );
-    const totalExitMs = computeTotalExitDurationMs(
-      prevText,
-      prevStyle.transitionDurationMs,
-      prevKinetic,
-      activeExitEffect,
-      prevHasWordOverrides,
-    );
+    const totalExitMs = prevBible
+      ? prevText
+        ? 280
+        : 0
+      : computeTotalExitDurationMs(
+          prevText,
+          prevStyle.transitionDurationMs,
+          prevKinetic,
+          activeExitEffect,
+          prevHasWordOverrides,
+        );
 
     // Sequential mode: wait until the previous slide has completely exited before entering the next
     if (waitForExit && totalExitMs > 0) {
@@ -397,10 +442,11 @@ export function ProjectionStage({
         id: exitId,
         text: prevText,
         effect: activeExitEffect,
-        durationMs: prevStyle.transitionDurationMs,
+        durationMs: prevBible ? 280 : prevStyle.transitionDurationMs,
         style: prevStyle,
         kinetic: prevKinetic,
         wordOverrides: prevWordOverrides,
+        bible: prevBible,
       });
       setActiveLayer(null);
 
@@ -431,10 +477,11 @@ export function ProjectionStage({
         id: exitId,
         text: prevText,
         effect: activeExitEffect,
-        durationMs: prevStyle.transitionDurationMs,
+        durationMs: prevBible ? 280 : prevStyle.transitionDurationMs,
         style: prevStyle,
         kinetic: prevKinetic,
         wordOverrides: prevWordOverrides,
+        bible: prevBible,
       });
       exitTimerRef.current = setTimeout(() => {
         exitTimerRef.current = null;
@@ -447,6 +494,7 @@ export function ProjectionStage({
     setActiveLayer(nextLayer);
   }, [
     effectiveText,
+    effectiveBible,
     revision,
     disableTransitions,
     style,
@@ -882,21 +930,242 @@ export function ProjectionStage({
     );
   };
 
+  const renderBibleLayer = (layer: RenderLayer, phase: 'enter' | 'exit') => {
+    const payload = phase === 'enter' ? (effectiveBible ?? layer.bible) : layer.bible;
+    if (!payload || payload.verses.length === 0) return null;
+
+    const theme = BIBLE_THEMES[payload.theme] ?? BIBLE_THEMES['classic-midnight'];
+    const totalChars = payload.verses.reduce((sum, v) => sum + v.text.length, 0);
+    const animName =
+      !disableTransitions && layer.effect !== 'none'
+        ? phase === 'enter'
+          ? payload.layout === 'lower-third'
+            ? 'stage-slide-up-in'
+            : 'stage-fade-in'
+          : 'stage-fade-out'
+        : undefined;
+
+    const animStyle: React.CSSProperties | undefined = animName
+      ? {
+          animationName: animName,
+          animationDuration: `${layer.durationMs}ms`,
+          animationTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          animationFillMode: 'both',
+        }
+      : undefined;
+
+    if (payload.layout === 'lower-third') {
+      const baseCqw =
+        totalChars <= 125 ? 2.45 : totalChars <= 230 ? 2.12 : totalChars <= 340 ? 1.85 : 1.62;
+      const verseFontCqw = (baseCqw * payload.fontScale).toFixed(2);
+
+      return (
+        <div
+          key={`bible-${phase}-${layer.id}`}
+          data-stage-phase={phase}
+          data-bible-layout="lower-third"
+          className="absolute inset-0 flex flex-col justify-end px-[4.2cqw] pb-[4.2cqw]"
+          style={animStyle}
+        >
+          <div
+            className="w-full overflow-hidden rounded-[1.1cqw] backdrop-blur-md"
+            style={{
+              backgroundColor: theme.lowerThirdBg,
+              border: `0.12cqw solid ${theme.lowerThirdBorder}`,
+              boxShadow: '0 1.4cqw 3.4cqw rgba(0, 0, 0, 0.55)',
+            }}
+          >
+            <div className="flex items-stretch">
+              <div
+                aria-hidden="true"
+                className="w-[0.55cqw] shrink-0"
+                style={{ backgroundColor: theme.accentColor }}
+              />
+              <div className="flex-1 px-[2.4cqw] py-[1.7cqw]">
+                <div className="mb-[0.65cqw] flex items-center gap-[1cqw]">
+                  <span
+                    className="font-bold uppercase tracking-[0.14em]"
+                    style={{
+                      fontFamily: '"Montserrat", "Plus Jakarta Sans", sans-serif',
+                      fontSize: '1.38cqw',
+                      color: theme.accentColor,
+                    }}
+                  >
+                    {payload.reference}
+                  </span>
+                </div>
+                <p
+                  className="leading-[1.35] text-pretty"
+                  style={{
+                    fontFamily: `"${payload.fontFamily}", Georgia, serif`,
+                    fontSize: `${verseFontCqw}cqw`,
+                    color: theme.textColor,
+                    textShadow: '0 0.12cqw 0.35cqw rgba(0, 0, 0, 0.45)',
+                  }}
+                >
+                  {payload.verses.map((v, idx) => (
+                    <span key={v.verse}>
+                      {idx > 0 ? ' ' : ''}
+                      {payload.showVerseNumbers && payload.verses.length > 1 && (
+                        <sup
+                          className="mr-[0.28em] font-semibold"
+                          style={{ color: theme.accentColor, fontSize: '0.64em' }}
+                        >
+                          {v.verse}
+                        </sup>
+                      )}
+                      {v.text}
+                    </span>
+                  ))}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Fullscreen editorial Scripture layout
+    const baseCqw =
+      totalChars <= 105
+        ? 4.65
+        : totalChars <= 190
+          ? 3.9
+          : totalChars <= 300
+            ? 3.3
+            : totalChars <= 440
+              ? 2.8
+              : 2.38;
+    const verseFontCqw = (baseCqw * payload.fontScale).toFixed(2);
+
+    return (
+      <div
+        key={`bible-${phase}-${layer.id}`}
+        data-stage-phase={phase}
+        data-bible-layout="fullscreen"
+        className="absolute inset-0 flex flex-col items-center justify-center px-[8cqw] py-[6cqw] text-center"
+        style={animStyle}
+      >
+        <div
+          aria-hidden="true"
+          className="mb-[2.2cqw] h-[0.22cqw] w-[5.5cqw] rounded-full opacity-80"
+          style={{ backgroundColor: theme.accentColor }}
+        />
+
+        <p
+          className="max-w-[84cqw] leading-[1.38] text-balance"
+          style={{
+            fontFamily: `"${payload.fontFamily}", Georgia, serif`,
+            fontSize: `${verseFontCqw}cqw`,
+            color: payload.theme === 'inherit-global' ? style.textColor : theme.textColor,
+            textShadow: '0 0.2cqw 0.7cqw rgba(0, 0, 0, 0.58)',
+          }}
+        >
+          {payload.verses.map((v, idx) => (
+            <span key={v.verse}>
+              {idx > 0 ? ' ' : ''}
+              {payload.showVerseNumbers && payload.verses.length > 1 && (
+                <sup
+                  className="mr-[0.26em] font-semibold"
+                  style={{ color: theme.accentColor, fontSize: '0.58em' }}
+                >
+                  {v.verse}
+                </sup>
+              )}
+              {v.text}
+            </span>
+          ))}
+        </p>
+
+        <div
+          className="mt-[2.8cqw] inline-flex items-center rounded-full px-[2.1cqw] py-[0.58cqw]"
+          style={{
+            backgroundColor: theme.badgeBg,
+            border: `0.11cqw solid ${theme.badgeBorder}`,
+          }}
+        >
+          <span
+            className="font-bold uppercase tracking-[0.16em]"
+            style={{
+              fontFamily: '"Montserrat", "Plus Jakarta Sans", sans-serif',
+              fontSize: '1.65cqw',
+              color: theme.accentColor,
+            }}
+          >
+            {payload.reference}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  const activeBibleVisual = bible ?? exitingLayer?.bible ?? null;
+  const isBibleChromaGreen =
+    activeBibleVisual?.layout === 'lower-third' &&
+    activeBibleVisual?.obsBackground === 'chroma-green';
+  const isBibleTransparent =
+    activeBibleVisual?.layout === 'lower-third' &&
+    activeBibleVisual?.obsBackground === 'transparent';
+  const useCustomBibleBg =
+    Boolean(activeBibleVisual) &&
+    !isBibleChromaGreen &&
+    !isBibleTransparent &&
+    activeBibleVisual?.theme !== 'inherit-global';
+  const bibleThemeBgCss = activeBibleVisual
+    ? (BIBLE_THEMES[activeBibleVisual.theme] ?? BIBLE_THEMES['classic-midnight']).backgroundCss
+    : undefined;
+
   return (
     <div
       data-testid={testId}
       data-blackout={isBlackout ? 'true' : 'false'}
       data-cleared={isCleared ? 'true' : 'false'}
-      data-layout-mode={kinetic.layoutMode}
+      data-layout-mode={activeBibleVisual ? `bible-${activeBibleVisual.layout}` : kinetic.layoutMode}
       data-granularity={kinetic.granularity}
       data-visual-style={kinetic.visualStyle ?? 'none'}
-      className={`stage-container relative overflow-hidden bg-black select-none ${className}`}
+      data-bible-obs-bg={
+        activeBibleVisual?.layout === 'lower-third' ? activeBibleVisual.obsBackground : undefined
+      }
+      className={`stage-container relative overflow-hidden select-none ${
+        isBibleTransparent ? 'bg-transparent' : 'bg-black'
+      } ${className}`}
+      style={
+        isBibleTransparent && showTransparentCheckerboard
+          ? {
+              backgroundImage:
+                'linear-gradient(45deg, #1b2230 25%, transparent 25%), linear-gradient(-45deg, #1b2230 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b2230 75%), linear-gradient(-45deg, transparent 75%, #1b2230 75%)',
+              backgroundSize: '16px 16px',
+              backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+              backgroundColor: '#111620',
+            }
+          : undefined
+      }
     >
-      <StageBackground background={style.background} animated={!disableBackgroundAnimation} />
+      {isBibleChromaGreen ? (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{ backgroundColor: '#00B140' }}
+        />
+      ) : isBibleTransparent ? null : useCustomBibleBg && bibleThemeBgCss ? (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{ background: bibleThemeBgCss }}
+        />
+      ) : (
+        <StageBackground background={style.background} animated={!disableBackgroundAnimation} />
+      )}
 
       <div className="relative z-10 h-full w-full">
-        {exitingLayer && renderKineticLayer(exitingLayer, 'exit')}
-        {activeLayer && renderKineticLayer(activeLayer, 'enter')}
+        {exitingLayer &&
+          (exitingLayer.bible
+            ? renderBibleLayer(exitingLayer, 'exit')
+            : renderKineticLayer(exitingLayer, 'exit'))}
+        {activeLayer &&
+          (activeLayer.bible
+            ? renderBibleLayer(activeLayer, 'enter')
+            : renderKineticLayer(activeLayer, 'enter'))}
       </div>
 
       {/* Blackout curtain: hides both text and background smoothly */}

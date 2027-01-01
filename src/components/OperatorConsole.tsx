@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ListMusic, LayoutGrid, Sliders, X } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { BookOpen, ListMusic, LayoutGrid, Sliders, X } from 'lucide-react';
+import { auth, signInWithGoogle, signOutFirebase } from '../firebase';
 import type {
+  BibleProjectionPayload,
+  BibleSettings,
+  BibleVerseDisplayItem,
   LiveProjectionState,
   Presentation,
   SavedCustomPreset,
@@ -11,6 +16,8 @@ import type {
   SplitMode,
   WordOverride,
 } from '../types/presentation';
+import { createDefaultBibleSettings, type BibleBookMeta } from '../utils/bibleData';
+import { buildBibleSongForSetlist } from '../utils/bibleService';
 import { createInitialPresentation } from '../utils/defaultData';
 import { loadGoogleFonts } from '../utils/googleFonts';
 import {
@@ -18,6 +25,27 @@ import {
   loadPresentationFromStorage,
   savePresentationToStorage,
 } from '../utils/projectionSync';
+import {
+  closeRemoteSession,
+  createRemoteSession,
+  deleteRemoteSong,
+  detectDefaultDeviceLabel,
+  getOrCreateClientId,
+  isValidSessionCodeFormat,
+  joinRemoteSession,
+  leaveRemoteSession,
+  listMyActiveSessions,
+  normalizeSessionCode,
+  pushRemoteConfig,
+  pushRemoteLiveState,
+  pushRemoteSong,
+  removeSessionMember,
+  subscribeToRemoteSession,
+  updateSessionAllowCollaborators,
+  type RemoteLiveDoc,
+  type RemoteSessionMember,
+  type RemoteSessionMeta,
+} from '../utils/remoteSessionService';
 import {
   createSongFromTxt,
   exportPresentationToJson,
@@ -45,13 +73,15 @@ import {
   type DisplayScreenInfo,
   type ScreenDetectionStatus,
 } from '../utils/displayManager';
+import { BibleWorkspace } from './BibleWorkspace';
 import { CenterWorkspace, type CenterTab } from './CenterWorkspace';
 import { PresenterModeView } from './PresenterModeView';
 import { ProjectionStage } from './ProjectionStage';
+import { RemoteControlModal } from './RemoteControlModal';
 import { SetlistSidebar } from './SetlistSidebar';
 import { SongSearchModal } from './SongSearchModal';
 import { StyleInspectorPanel, type StyleEditScope } from './StyleInspectorPanel';
-import { TopToolbar } from './TopToolbar';
+import { TopToolbar, type WorkspaceMode } from './TopToolbar';
 
 interface ToastMessage {
   id: number;
@@ -126,11 +156,36 @@ export function OperatorConsole() {
   const [isFullscreenMode, setIsFullscreenMode] = useState<boolean>(false);
   const [isPresenterMode, setIsPresenterMode] = useState<boolean>(false);
   const [isSearchModalOpen, setIsSearchModalOpen] = useState<boolean>(false);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('songs');
+  const [liveBible, setLiveBible] = useState<BibleProjectionPayload | null>(null);
   const [centerTab, setCenterTab] = useState<CenterTab>('grid');
   const [mobilePane, setMobilePane] = useState<MobilePane>('center');
   const [transitionRevision, setTransitionRevision] = useState<number>(0);
   const [secondScreenConnected, setSecondScreenConnected] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  // Firebase Auth & PC <-> Phone Remote Control state
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [isRemoteModalOpen, setIsRemoteModalOpen] = useState<boolean>(false);
+  const [activeRemoteSession, setActiveRemoteSession] = useState<RemoteSessionMeta | null>(null);
+  const [remoteMembers, setRemoteMembers] = useState<RemoteSessionMember[]>([]);
+  const [myActiveSessions, setMyActiveSessions] = useState<RemoteSessionMeta[]>([]);
+  const [loadingMySessions, setLoadingMySessions] = useState<boolean>(false);
+  const [remoteBusy, setRemoteBusy] = useState<boolean>(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [remoteLiveFallback, setRemoteLiveFallback] = useState<RemoteLiveDoc | null>(null);
+  const [pendingUrlSessionCode, setPendingUrlSessionCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const raw = new URLSearchParams(window.location.search).get('session') ?? '';
+    const normalized = normalizeSessionCode(raw);
+    return isValidSessionCodeFormat(normalized) ? normalized : '';
+  });
+
+  const bibleSettings: BibleSettings = useMemo(
+    () => presentation.bibleSettings ?? createDefaultBibleSettings(),
+    [presentation.bibleSettings],
+  );
 
   // Multi-screen PC display detection state
   const [screens, setScreens] = useState<DisplayScreenInfo[]>(() => [getFallbackSingleScreen()]);
@@ -147,11 +202,29 @@ export function OperatorConsole() {
   const projectionWindowRef = useRef<Window | null>(null);
   const channelRef = useRef<ReturnType<typeof createProjectionChannel> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bibleStepVerseRef = useRef<((delta: -1 | 1) => void) | null>(null);
+
+  // Anti-echo & quota-efficient cloud diff refs
+  const clientIdRef = useRef<string>(getOrCreateClientId());
+  const isApplyingRemoteLiveRef = useRef<boolean>(false);
+  const lastPushedLiveFingerprintRef = useRef<string>('');
+  const lastSyncedConfigFingerprintRef = useRef<string>('');
+  const lastSyncedSongsMapRef = useRef<Map<string, string>>(new Map());
+  const remoteSongOrderRef = useRef<string[]>([]);
 
   const showToast = useCallback((text: string, kind: 'info' | 'error' = 'info') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ id: Date.now(), kind, text });
     toastTimerRef.current = setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  // Subscribe to Firebase Auth readiness
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
   }, []);
 
   // Dynamically preload every Google Font referenced across Global, Custom, Slide, and Word overrides
@@ -203,7 +276,46 @@ export function OperatorConsole() {
     liveSlides.length === 0 ? 0 : Math.min(liveSlideIndex, liveSlides.length - 1);
 
   const liveState: LiveProjectionState = useMemo(() => {
+    if (liveBible) {
+      const style = presentation.globalStyle;
+      const fonts = Array.from(
+        new Set([...collectSlideFonts(style, {}), liveBible.fontFamily, 'Montserrat']),
+      );
+      return {
+        songId: liveSong?.id ?? null,
+        songTitle: `Bíblia · ${liveBible.reference}`,
+        styleMode: 'custom',
+        slideIndex: Math.max(0, liveBible.startVerse - 1),
+        totalSlides: liveBible.endVerse,
+        slideText: liveBible.verses.map((v) => v.text).join(' '),
+        style,
+        wordOverrides: {},
+        usedFonts: fonts,
+        isBlackout,
+        isCleared,
+        revision: transitionRevision,
+        bible: liveBible,
+      };
+    }
+
     if (!liveSong) {
+      if (remoteLiveFallback && !remoteLiveFallback.bible && remoteLiveFallback.slideText) {
+        return {
+          songId: remoteLiveFallback.songId || null,
+          songTitle: remoteLiveFallback.songTitle,
+          styleMode: remoteLiveFallback.styleMode,
+          slideIndex: remoteLiveFallback.slideIndex,
+          totalSlides: remoteLiveFallback.totalSlides,
+          slideText: remoteLiveFallback.slideText,
+          style: remoteLiveFallback.style,
+          wordOverrides: remoteLiveFallback.wordOverrides,
+          usedFonts: remoteLiveFallback.usedFonts,
+          isBlackout,
+          isCleared,
+          revision: transitionRevision,
+          bible: null,
+        };
+      }
       const style = presentation.globalStyle;
       return {
         songId: null,
@@ -218,6 +330,7 @@ export function OperatorConsole() {
         isBlackout,
         isCleared,
         revision: transitionRevision,
+        bible: null,
       };
     }
 
@@ -235,9 +348,12 @@ export function OperatorConsole() {
       isBlackout,
       isCleared,
       revision: transitionRevision,
+      bible: null,
     };
   }, [
+    liveBible,
     liveSong,
+    remoteLiveFallback,
     presentation.globalStyle,
     safeLiveSlideIndex,
     liveSlides,
@@ -248,10 +364,19 @@ export function OperatorConsole() {
 
   const liveStateRef = useRef<LiveProjectionState>(liveState);
   liveStateRef.current = liveState;
+  const presentationRef = useRef<Presentation>(presentation);
+  presentationRef.current = presentation;
 
-  // Navigation handler (Next / Prev slide across song & optional next song)
+  // Navigation handler (Next / Prev slide across song & optional next song, or verse-by-verse when Bible is live)
   const stepSlide = useCallback(
     (direction: 'next' | 'prev') => {
+      if (liveBible && workspaceMode === 'bible' && bibleStepVerseRef.current) {
+        bibleStepVerseRef.current(direction === 'next' ? 1 : -1);
+        return;
+      }
+      if (liveBible) {
+        setLiveBible(null);
+      }
       const target = navigateSlide(
         presentation.songs,
         liveSong?.id ?? null,
@@ -266,7 +391,14 @@ export function OperatorConsole() {
       setFocusedSlideIndex(target.slideIndex);
       setSelectedWordIndices([]);
     },
-    [presentation.songs, presentation.autoAdvanceNextSong, liveSong?.id, safeLiveSlideIndex],
+    [
+      liveBible,
+      workspaceMode,
+      presentation.songs,
+      presentation.autoAdvanceNextSong,
+      liveSong?.id,
+      safeLiveSlideIndex,
+    ],
   );
 
   const stepSlideRef = useRef(stepSlide);
@@ -392,10 +524,496 @@ export function OperatorConsole() {
     [applyDetectedScreenDetails, showToast],
   );
 
-  // Broadcast updated live state whenever anything projected changes
+  // Broadcast updated live state whenever anything projected changes (PC -> Datashow BroadcastChannel)
   useEffect(() => {
     channelRef.current?.post({ type: 'SYNC_STATE', payload: liveState });
   }, [liveState]);
+
+  // Helper fingerprints for quota-efficient cloud diffing
+  const computeLiveFingerprint = useCallback((state: LiveProjectionState) => {
+    return JSON.stringify({
+      songId: state.songId ?? '',
+      slideIndex: state.slideIndex,
+      totalSlides: state.totalSlides,
+      slideText: state.slideText,
+      styleMode: state.styleMode,
+      isBlackout: state.isBlackout,
+      isCleared: state.isCleared,
+      revision: state.revision,
+      bible: state.bible,
+      font: state.style.fontFamily,
+      size: state.style.fontSizeVw,
+      bg: state.style.background.type,
+      bgColor: state.style.background.solidColor,
+      bgGrad: `${state.style.background.gradientStart}-${state.style.background.gradientEnd}`,
+      bgAnim: state.style.background.animatedPreset,
+      preset: state.style.kinetic?.visualStyle,
+    });
+  }, []);
+
+  const computeConfigFingerprint = useCallback((pres: Presentation) => {
+    return JSON.stringify({
+      projectName: pres.projectName,
+      autoAdvanceNextSong: pres.autoAdvanceNextSong,
+      globalStyle: pres.globalStyle,
+      bibleSettings: pres.bibleSettings,
+      songOrder: pres.songs.map((s) => s.id),
+    });
+  }, []);
+
+  const computeSongFingerprint = useCallback((song: Song, orderIndex: number) => {
+    return JSON.stringify({
+      id: song.id,
+      title: song.title,
+      lyrics: song.lyrics,
+      splitMode: song.splitMode,
+      styleMode: song.styleMode,
+      customStyle: song.customStyle,
+      slideOverrides: song.slideOverrides,
+      orderIndex,
+    });
+  }, []);
+
+  const refreshMyActiveSessions = useCallback(async () => {
+    const uid = firebaseUser?.uid;
+    if (!uid) {
+      setMyActiveSessions([]);
+      return;
+    }
+    setLoadingMySessions(true);
+    try {
+      const list = await listMyActiveSessions(uid);
+      setMyActiveSessions(list);
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingMySessions(false);
+    }
+  }, [firebaseUser?.uid]);
+
+  // Refresh user's active sessions whenever Remote Modal opens while signed in
+  useEffect(() => {
+    if (isRemoteModalOpen && authReady && firebaseUser && !activeRemoteSession) {
+      void refreshMyActiveSessions();
+    }
+  }, [isRemoteModalOpen, authReady, firebaseUser, activeRemoteSession, refreshMyActiveSessions]);
+
+  const handleJoinRemoteSession = useCallback(
+    async (rawCode: string) => {
+      if (!firebaseUser) {
+        setRemoteError('Entre com sua conta Google primeiro para conectar.');
+        return;
+      }
+      setRemoteBusy(true);
+      setRemoteError(null);
+      try {
+        const meta = await joinRemoteSession({
+          user: firebaseUser,
+          rawSessionId: rawCode,
+          deviceLabel: detectDefaultDeviceLabel(),
+        });
+        // Prime diff caches so joining doesn't overwrite host's songs/live state before initial snapshot loads
+        lastPushedLiveFingerprintRef.current = computeLiveFingerprint(liveStateRef.current);
+        lastSyncedConfigFingerprintRef.current = computeConfigFingerprint(presentationRef.current);
+        const map = new Map<string, string>();
+        presentationRef.current.songs.forEach((s, i) => map.set(s.id, computeSongFingerprint(s, i)));
+        lastSyncedSongsMapRef.current = map;
+
+        setActiveRemoteSession(meta);
+        setPendingUrlSessionCode('');
+        setIsRemoteModalOpen(false);
+        showToast(
+          `Conectado à sala ${meta.sessionId}! Comandos agora sincronizam ao vivo com o telão.`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Não foi possível conectar à sala.';
+        setRemoteError(msg);
+      } finally {
+        setRemoteBusy(false);
+      }
+    },
+    [
+      firebaseUser,
+      computeLiveFingerprint,
+      computeConfigFingerprint,
+      computeSongFingerprint,
+      showToast,
+    ],
+  );
+
+  const handleCreateRemoteSession = useCallback(
+    async (allowCollaborators: boolean) => {
+      if (!firebaseUser) {
+        setRemoteError('Entre com sua conta Google primeiro.');
+        return;
+      }
+      setRemoteBusy(true);
+      setRemoteError(null);
+      try {
+        const meta = await createRemoteSession({
+          user: firebaseUser,
+          clientId: clientIdRef.current,
+          presentation: presentationRef.current,
+          liveState: liveStateRef.current,
+          deviceLabel: detectDefaultDeviceLabel(),
+          allowCollaborators,
+        });
+        lastPushedLiveFingerprintRef.current = computeLiveFingerprint(liveStateRef.current);
+        lastSyncedConfigFingerprintRef.current = computeConfigFingerprint(presentationRef.current);
+        const map = new Map<string, string>();
+        presentationRef.current.songs.forEach((s, i) => map.set(s.id, computeSongFingerprint(s, i)));
+        lastSyncedSongsMapRef.current = map;
+
+        setActiveRemoteSession(meta);
+        showToast(
+          `Sala ${meta.sessionId} criada! Escaneie o QR Code no celular para controlar o telão.`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Erro ao criar sessão remota.';
+        setRemoteError(msg);
+      } finally {
+        setRemoteBusy(false);
+      }
+    },
+    [
+      firebaseUser,
+      computeLiveFingerprint,
+      computeConfigFingerprint,
+      computeSongFingerprint,
+      showToast,
+    ],
+  );
+
+  const handleGoogleSignIn = useCallback(async () => {
+    setRemoteBusy(true);
+    setRemoteError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.includes('popup-closed-by-user')
+          ? 'Login cancelado. Clique novamente para entrar com Google.'
+          : 'Não foi possível concluir o login com Google.';
+      setRemoteError(msg);
+    } finally {
+      setRemoteBusy(false);
+    }
+  }, []);
+
+  const handleGoogleSignOut = useCallback(async () => {
+    setActiveRemoteSession(null);
+    setRemoteMembers([]);
+    setMyActiveSessions([]);
+    await signOutFirebase();
+    showToast('Conta desconectada.');
+  }, [showToast]);
+
+  const handleCloseRemoteSession = useCallback(async () => {
+    if (!activeRemoteSession) return;
+    setRemoteBusy(true);
+    setRemoteError(null);
+    try {
+      await closeRemoteSession(activeRemoteSession.sessionId);
+      setActiveRemoteSession(null);
+      setRemoteMembers([]);
+      setRemoteLiveFallback(null);
+      showToast('Sessão remota encerrada.');
+      setIsRemoteModalOpen(false);
+    } catch {
+      setRemoteError('Erro ao encerrar a sessão remota.');
+    } finally {
+      setRemoteBusy(false);
+    }
+  }, [activeRemoteSession, showToast]);
+
+  const handleLeaveRemoteSession = useCallback(async () => {
+    if (!activeRemoteSession || !firebaseUser) return;
+    setRemoteBusy(true);
+    setRemoteError(null);
+    try {
+      await leaveRemoteSession(activeRemoteSession.sessionId, firebaseUser.uid);
+      setActiveRemoteSession(null);
+      setRemoteMembers([]);
+      setRemoteLiveFallback(null);
+      showToast('Desconectado do PC.');
+      setIsRemoteModalOpen(false);
+    } catch {
+      setRemoteError('Erro ao desconectar da sala.');
+    } finally {
+      setRemoteBusy(false);
+    }
+  }, [activeRemoteSession, firebaseUser, showToast]);
+
+  const handleToggleAllowCollaborators = useCallback(
+    async (allow: boolean) => {
+      if (!activeRemoteSession) return;
+      try {
+        await updateSessionAllowCollaborators(activeRemoteSession.sessionId, allow);
+        setActiveRemoteSession((prev) => (prev ? { ...prev, allowCollaborators: allow } : prev));
+      } catch {
+        setRemoteError('Não foi possível alterar permissão da equipe.');
+      }
+    },
+    [activeRemoteSession],
+  );
+
+  const handleRemoveRemoteMember = useCallback(
+    async (uid: string) => {
+      if (!activeRemoteSession) return;
+      try {
+        await removeSessionMember(activeRemoteSession.sessionId, uid);
+        showToast('Operador removido da sessão.');
+      } catch {
+        setRemoteError('Não foi possível remover este operador.');
+      }
+    },
+    [activeRemoteSession, showToast],
+  );
+
+  // Auto-handle ?session=XXXXXX link scanned from QR Code
+  useEffect(() => {
+    if (!pendingUrlSessionCode || !authReady) return;
+    if (!firebaseUser) {
+      setIsRemoteModalOpen(true);
+      return;
+    }
+    if (!activeRemoteSession) {
+      void handleJoinRemoteSession(pendingUrlSessionCode);
+    }
+  }, [pendingUrlSessionCode, authReady, firebaseUser, activeRemoteSession, handleJoinRemoteSession]);
+
+  // Real-time Firestore subscription when paired to an active remote session
+  const activeSessionId = activeRemoteSession?.sessionId ?? null;
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !activeSessionId) return;
+
+    const unsubscribe = subscribeToRemoteSession({
+      sessionId: activeSessionId,
+      onSession: (meta) => {
+        if (!meta || meta.status === 'closed') {
+          setActiveRemoteSession(null);
+          setRemoteMembers([]);
+          setRemoteLiveFallback(null);
+          showToast('Sessão remota foi encerrada.');
+          return;
+        }
+        setActiveRemoteSession(meta);
+      },
+      onLiveState: (remoteLive) => {
+        if (remoteLive.updatedByClient === clientIdRef.current) return;
+        isApplyingRemoteLiveRef.current = true;
+        setRemoteLiveFallback(remoteLive);
+        setIsBlackout(remoteLive.isBlackout);
+        setIsCleared(remoteLive.isCleared);
+        if (remoteLive.bible) {
+          setLiveBible(remoteLive.bible);
+        } else {
+          setLiveBible(null);
+          if (remoteLive.songId) {
+            setLiveSongId(remoteLive.songId);
+            setSelectedSongId(remoteLive.songId);
+          }
+          setLiveSlideIndex(remoteLive.slideIndex);
+          setFocusedSlideIndex(remoteLive.slideIndex);
+        }
+        setTransitionRevision((r) => r + 1);
+      },
+      onConfig: (remoteConfig) => {
+        remoteSongOrderRef.current = remoteConfig.songOrder;
+        if (remoteConfig.updatedByClient === clientIdRef.current) return;
+        setPresentation((prev) => {
+          const mergedGlobalStyle = cloneStyle(remoteConfig.globalStyle);
+          // Preserve local PC base64 background image if cloud stripped oversized imageUrl
+          if (
+            !mergedGlobalStyle.background.imageUrl &&
+            prev.globalStyle.background.type === 'image' &&
+            prev.globalStyle.background.imageUrl
+          ) {
+            mergedGlobalStyle.background.type = 'image';
+            mergedGlobalStyle.background.imageUrl = prev.globalStyle.background.imageUrl;
+          }
+          const orderMap = new Map(remoteConfig.songOrder.map((id, i) => [id, i]));
+          const reorderedSongs =
+            remoteConfig.songOrder.length > 0
+              ? [...prev.songs].sort(
+                  (a, b) => (orderMap.get(a.id) ?? 999) - (orderMap.get(b.id) ?? 999),
+                )
+              : prev.songs;
+
+          const nextPres: Presentation = {
+            ...prev,
+            projectName: remoteConfig.projectName,
+            autoAdvanceNextSong: remoteConfig.autoAdvanceNextSong,
+            globalStyle: mergedGlobalStyle,
+            bibleSettings: remoteConfig.bibleSettings,
+            songs: reorderedSongs,
+          };
+          lastSyncedConfigFingerprintRef.current = computeConfigFingerprint(nextPres);
+          return nextPres;
+        });
+      },
+      onSongs: (remoteSongs) => {
+        if (remoteSongs.length === 0) return;
+        const allFromMe =
+          remoteSongs.every((s) => s.updatedByClient === clientIdRef.current) &&
+          remoteSongs.length === presentationRef.current.songs.length;
+        if (allFromMe) return;
+
+        setPresentation((prev) => {
+          const prevMap = new Map(prev.songs.map((s) => [s.id, s]));
+          const orderMap = new Map(remoteSongOrderRef.current.map((id, i) => [id, i]));
+
+          const mergedSongs: Song[] = remoteSongs.map((rs) => {
+            const localMatch = prevMap.get(rs.id);
+            let customStyle = rs.customStyle ? cloneStyle(rs.customStyle) : null;
+            if (
+              customStyle &&
+              !customStyle.background.imageUrl &&
+              localMatch?.customStyle?.background.type === 'image' &&
+              localMatch.customStyle.background.imageUrl
+            ) {
+              customStyle = {
+                ...customStyle,
+                background: {
+                  ...customStyle.background,
+                  type: 'image',
+                  imageUrl: localMatch.customStyle.background.imageUrl,
+                },
+              };
+            }
+            return {
+              id: rs.id,
+              title: rs.title,
+              lyrics: rs.lyrics,
+              splitMode: rs.splitMode,
+              styleMode: rs.styleMode,
+              customStyle,
+              slideOverrides: rs.slideOverrides ?? {},
+            };
+          });
+
+          mergedSongs.sort((a, b) => {
+            const oa = orderMap.get(a.id);
+            const ob = orderMap.get(b.id);
+            if (oa !== undefined && ob !== undefined) return oa - ob;
+            const ra = remoteSongs.find((x) => x.id === a.id)?.orderIndex ?? 999;
+            const rb = remoteSongs.find((x) => x.id === b.id)?.orderIndex ?? 999;
+            return ra - rb;
+          });
+
+          const nextMap = new Map<string, string>();
+          mergedSongs.forEach((s, i) => nextMap.set(s.id, computeSongFingerprint(s, i)));
+          lastSyncedSongsMapRef.current = nextMap;
+
+          const nextPres: Presentation = { ...prev, songs: mergedSongs };
+          lastSyncedConfigFingerprintRef.current = computeConfigFingerprint(nextPres);
+          return nextPres;
+        });
+      },
+      onMembers: (membersList) => {
+        setRemoteMembers(membersList);
+      },
+      onError: () => {
+        showToast('Conexão remota interrompida. Verifique sua permissão ou internet.', 'error');
+      },
+    });
+
+    return unsubscribe;
+  }, [
+    authReady,
+    firebaseUser,
+    activeSessionId,
+    computeConfigFingerprint,
+    computeSongFingerprint,
+    showToast,
+  ]);
+
+  // Immediate outgoing live projection sync (Phone <-> PC -> Datashow)
+  const activeSessionOwnerId = activeRemoteSession?.ownerId ?? null;
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !activeSessionId || !activeSessionOwnerId) return;
+    const fp = computeLiveFingerprint(liveState);
+    if (isApplyingRemoteLiveRef.current) {
+      isApplyingRemoteLiveRef.current = false;
+      lastPushedLiveFingerprintRef.current = fp;
+      return;
+    }
+    if (fp === lastPushedLiveFingerprintRef.current) return;
+    lastPushedLiveFingerprintRef.current = fp;
+
+    void pushRemoteLiveState({
+      sessionId: activeSessionId,
+      ownerId: activeSessionOwnerId,
+      userId: firebaseUser.uid,
+      clientId: clientIdRef.current,
+      liveState,
+    }).catch(() => {
+      // Errors logged structurally inside pushRemoteLiveState
+    });
+  }, [
+    authReady,
+    firebaseUser,
+    activeSessionId,
+    activeSessionOwnerId,
+    liveState,
+    computeLiveFingerprint,
+  ]);
+
+  // Debounced (1.2s) diff-only sync for Setlist songs & global config (Quota Efficient!)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !activeSessionId || !activeSessionOwnerId) return;
+
+    const timer = setTimeout(() => {
+      const pres = presentationRef.current;
+      const nextConfigFp = computeConfigFingerprint(pres);
+      if (nextConfigFp !== lastSyncedConfigFingerprintRef.current) {
+        lastSyncedConfigFingerprintRef.current = nextConfigFp;
+        void pushRemoteConfig({
+          sessionId: activeSessionId,
+          ownerId: activeSessionOwnerId,
+          userId: firebaseUser.uid,
+          clientId: clientIdRef.current,
+          presentation: pres,
+        }).catch(() => {});
+      }
+
+      const prevSongsMap = lastSyncedSongsMapRef.current;
+      const nextSongsMap = new Map<string, string>();
+
+      pres.songs.slice(0, 100).forEach((song, idx) => {
+        const fp = computeSongFingerprint(song, idx);
+        nextSongsMap.set(song.id, fp);
+        if (prevSongsMap.get(song.id) !== fp) {
+          void pushRemoteSong({
+            sessionId: activeSessionId,
+            ownerId: activeSessionOwnerId,
+            userId: firebaseUser.uid,
+            clientId: clientIdRef.current,
+            song,
+            orderIndex: idx,
+          }).catch(() => {});
+        }
+      });
+
+      for (const oldSongId of prevSongsMap.keys()) {
+        if (!nextSongsMap.has(oldSongId)) {
+          void deleteRemoteSong(activeSessionId, oldSongId).catch(() => {});
+        }
+      }
+
+      lastSyncedSongsMapRef.current = nextSongsMap;
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [
+    authReady,
+    firebaseUser,
+    activeSessionId,
+    activeSessionOwnerId,
+    presentation,
+    computeConfigFingerprint,
+    computeSongFingerprint,
+  ]);
 
   // Keep fullscreen state synced if user exits native browser fullscreen via Esc
   useEffect(() => {
@@ -596,7 +1214,16 @@ export function OperatorConsole() {
         return;
       }
 
-      if (isSearchModalOpen) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        if (!isFullscreenMode && !isPresenterMode) {
+          e.preventDefault();
+          setWorkspaceMode((m) => (m === 'bible' ? 'songs' : 'bible'));
+          setMobilePane('center');
+        }
+        return;
+      }
+
+      if (isSearchModalOpen || isRemoteModalOpen) {
         return;
       }
 
@@ -674,6 +1301,7 @@ export function OperatorConsole() {
     isFullscreenMode,
     isPresenterMode,
     isSearchModalOpen,
+    isRemoteModalOpen,
     selectedWordIndices.length,
     enterLocalFullscreen,
     exitLocalFullscreen,
@@ -687,8 +1315,61 @@ export function OperatorConsole() {
     setFocusedSlideIndex(0);
     setSelectedWordIndices([]);
     setEditScope('song');
+    setWorkspaceMode('songs');
     setMobilePane('center');
   };
+
+  // Bible handlers
+  const handleUpdateBibleSettings = useCallback((patch: Partial<BibleSettings>) => {
+    setPresentation((prev) => ({
+      ...prev,
+      bibleSettings: {
+        ...(prev.bibleSettings ?? createDefaultBibleSettings()),
+        ...patch,
+      },
+    }));
+  }, []);
+
+  const handleProjectBible = useCallback((payload: BibleProjectionPayload) => {
+    setLiveBible(payload);
+    setIsCleared(false);
+    setIsBlackout(false);
+    setTransitionRevision((r) => r + 1);
+  }, []);
+
+  const handleSendBibleToSetlist = useCallback(
+    ({
+      book,
+      chapter,
+      verses,
+    }: {
+      book: BibleBookMeta;
+      chapter: number;
+      verses: BibleVerseDisplayItem[];
+    }) => {
+      if (verses.length === 0) return;
+      const newSong = buildBibleSongForSetlist({
+        book,
+        chapter,
+        verses,
+        settings: bibleSettings,
+        globalStyle: presentation.globalStyle,
+      });
+      setPresentation((prev) => ({
+        ...prev,
+        songs: [...prev.songs, newSong],
+      }));
+      setSelectedSongId(newSong.id);
+      setFocusedSlideIndex(0);
+      showToast(`"${newSong.title}" adicionada ao Setlist.`);
+    },
+    [bibleSettings, presentation.globalStyle, showToast],
+  );
+
+  const handleReturnToSetlistLive = useCallback(() => {
+    setLiveBible(null);
+    setTransitionRevision((r) => r + 1);
+  }, []);
 
   // Global vs Custom Style Mode Switcher (never discards customStyle or slideOverrides!)
   const handleSetSongStyleMode = (songId: string, mode: SongStyleMode) => {
@@ -1117,6 +1798,7 @@ export function OperatorConsole() {
   };
 
   const handleProjectSlide = (songId: string, slideIndex: number) => {
+    setLiveBible(null);
     setLiveSongId(songId);
     setLiveSlideIndex(slideIndex);
     setTransitionRevision((r) => r + 1);
@@ -1189,7 +1871,7 @@ export function OperatorConsole() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#090B0F] text-[#F1F5F9]">
+    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#090B0F] text-[#F1F5F9]">
       {/* Top Operator Toolbar */}
       <TopToolbar
         projectName={presentation.projectName}
@@ -1219,10 +1901,22 @@ export function OperatorConsole() {
         onIdentifyProjection={handleIdentifyProjection}
         hasActiveSong={selectedSong !== null}
         secondScreenConnected={secondScreenConnected}
+        workspaceMode={workspaceMode}
+        isBibleLive={liveBible !== null}
+        onWorkspaceModeChange={(mode) => {
+          setWorkspaceMode(mode);
+          setMobilePane('center');
+        }}
+        remoteSessionId={activeRemoteSession?.sessionId ?? null}
+        remoteMemberCount={remoteMembers.length}
+        onOpenRemoteControl={() => {
+          setRemoteError(null);
+          setIsRemoteModalOpen(true);
+        }}
       />
 
       {/* Main 3-Column Operator Layout (responsive tabs on < lg screens) */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_370px] xl:grid-cols-[276px_minmax(0,1fr)_390px]">
+      <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[225px_minmax(0,1fr)_315px] xl:grid-cols-[260px_minmax(0,1fr)_360px] 2xl:grid-cols-[276px_minmax(0,1fr)_390px]">
         {/* Left Column: Setlist */}
         <div
           className={`min-h-0 overflow-hidden lg:block ${
@@ -1232,7 +1926,7 @@ export function OperatorConsole() {
           <SetlistSidebar
             songs={presentation.songs}
             selectedSongId={selectedSong?.id ?? null}
-            liveSongId={liveSong?.id ?? null}
+            liveSongId={liveBible ? null : (liveSong?.id ?? null)}
             autoAdvanceNextSong={presentation.autoAdvanceNextSong}
             onSelectSong={handleSelectSong}
             onSetSongStyleMode={handleSetSongStyleMode}
@@ -1248,41 +1942,54 @@ export function OperatorConsole() {
           />
         </div>
 
-        {/* Center Column: Slide Grid, Lyrics Editor & 16:9 Slide Word Studio */}
+        {/* Center Column: Song Workspace OR Integrated Bible Workspace */}
         <div
           className={`min-h-0 overflow-hidden lg:block ${
             mobilePane === 'center' ? 'block' : 'hidden'
           }`}
         >
-          <CenterWorkspace
-            song={selectedSong}
-            globalStyle={presentation.globalStyle}
-            slides={selectedSlides}
-            activeTab={centerTab}
-            focusedSlideIndex={safeFocusedSlideIndex}
-            selectedWordIndices={selectedWordIndices}
-            onTabChange={setCenterTab}
-            onFocusSlide={setFocusedSlideIndex}
-            onSelectWords={setSelectedWordIndices}
-            liveSongId={liveSong?.id ?? null}
-            liveSlideIndex={safeLiveSlideIndex}
-            onProjectSlide={handleProjectSlide}
-            onUpdateLyrics={handleUpdateLyrics}
-            onUpdateSplitMode={handleUpdateSplitMode}
-            onSetSongStyleMode={(mode) => {
-              if (selectedSong) handleSetSongStyleMode(selectedSong.id, mode);
-            }}
-            onSaveCustomPreset={handleSaveCustomPreset}
-            onResetSongCustomization={handleResetSongCustomization}
-            onUpdateWordOverrides={handleUpdateWordOverrides}
-            onBatchUpdateWordPositions={handleBatchUpdateWordPositions}
-            onResetWordPositions={handleResetWordPositions}
-            onResetWordStyles={handleResetWordStyles}
-            onAlignWordsCenter={handleAlignWordsCenter}
-            onPrevSlide={() => stepSlide('prev')}
-            onNextSlide={() => stepSlide('next')}
-            onAddSong={handleAddSong}
-          />
+          {workspaceMode === 'bible' ? (
+            <BibleWorkspace
+              settings={bibleSettings}
+              liveBible={liveBible}
+              onUpdateSettings={handleUpdateBibleSettings}
+              onProjectBible={handleProjectBible}
+              onSendToSetlist={handleSendBibleToSetlist}
+              onReturnToSetlistLive={handleReturnToSetlistLive}
+              onNotify={showToast}
+              stepVerseRef={bibleStepVerseRef}
+            />
+          ) : (
+            <CenterWorkspace
+              song={selectedSong}
+              globalStyle={presentation.globalStyle}
+              slides={selectedSlides}
+              activeTab={centerTab}
+              focusedSlideIndex={safeFocusedSlideIndex}
+              selectedWordIndices={selectedWordIndices}
+              onTabChange={setCenterTab}
+              onFocusSlide={setFocusedSlideIndex}
+              onSelectWords={setSelectedWordIndices}
+              liveSongId={liveBible ? null : (liveSong?.id ?? null)}
+              liveSlideIndex={safeLiveSlideIndex}
+              onProjectSlide={handleProjectSlide}
+              onUpdateLyrics={handleUpdateLyrics}
+              onUpdateSplitMode={handleUpdateSplitMode}
+              onSetSongStyleMode={(mode) => {
+                if (selectedSong) handleSetSongStyleMode(selectedSong.id, mode);
+              }}
+              onSaveCustomPreset={handleSaveCustomPreset}
+              onResetSongCustomization={handleResetSongCustomization}
+              onUpdateWordOverrides={handleUpdateWordOverrides}
+              onBatchUpdateWordPositions={handleBatchUpdateWordPositions}
+              onResetWordPositions={handleResetWordPositions}
+              onResetWordStyles={handleResetWordStyles}
+              onAlignWordsCenter={handleAlignWordsCenter}
+              onPrevSlide={() => stepSlide('prev')}
+              onNextSlide={() => stepSlide('next')}
+              onAddSong={handleAddSong}
+            />
+          )}
         </div>
 
         {/* Right Column: Live 16:9 Preview & Context-Aware Inspector */}
@@ -1317,16 +2024,17 @@ export function OperatorConsole() {
         </div>
       </main>
 
-      {/* Mobile bottom pane switcher (hidden on desktop) */}
+      {/* Mobile & Tablet bottom pane switcher (hidden on desktop lg+) */}
       <nav
         aria-label="Alternar painéis no celular"
-        className="grid h-12 shrink-0 grid-cols-3 border-t border-[#232936] bg-[#11141B] lg:hidden"
+        className="grid h-13 sm:h-12 shrink-0 grid-cols-4 border-t border-[#232936] bg-[#11141B] lg:hidden"
       >
         <button
           type="button"
+          data-testid="mobile-nav-setlist"
           onClick={() => setMobilePane('setlist')}
           aria-pressed={mobilePane === 'setlist'}
-          className={`flex items-center justify-center gap-1.5 text-xs font-medium ${
+          className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs font-medium transition-colors ${
             mobilePane === 'setlist' ? 'text-white bg-[#1B2232]' : 'text-[#8E9BB0]'
           }`}
         >
@@ -1335,10 +2043,16 @@ export function OperatorConsole() {
         </button>
         <button
           type="button"
-          onClick={() => setMobilePane('center')}
-          aria-pressed={mobilePane === 'center'}
-          className={`flex items-center justify-center gap-1.5 text-xs font-medium ${
-            mobilePane === 'center' ? 'text-white bg-[#1B2232]' : 'text-[#8E9BB0]'
+          data-testid="mobile-nav-slides"
+          onClick={() => {
+            setWorkspaceMode('songs');
+            setMobilePane('center');
+          }}
+          aria-pressed={mobilePane === 'center' && workspaceMode === 'songs'}
+          className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs font-medium transition-colors ${
+            mobilePane === 'center' && workspaceMode === 'songs'
+              ? 'text-white bg-[#1B2232]'
+              : 'text-[#8E9BB0]'
           }`}
         >
           <LayoutGrid className="h-4 w-4" />
@@ -1346,9 +2060,35 @@ export function OperatorConsole() {
         </button>
         <button
           type="button"
+          data-testid="mobile-nav-bible"
+          onClick={() => {
+            setWorkspaceMode('bible');
+            setMobilePane('center');
+          }}
+          aria-pressed={mobilePane === 'center' && workspaceMode === 'bible'}
+          className={`relative flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs font-medium transition-colors ${
+            mobilePane === 'center' && workspaceMode === 'bible'
+              ? 'text-white bg-[#1B2232]'
+              : 'text-[#8E9BB0]'
+          }`}
+        >
+          <div className="relative">
+            <BookOpen className="h-4 w-4" />
+            {liveBible !== null && (
+              <span
+                aria-label="Bíblia no ar"
+                className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[#11141B]"
+              />
+            )}
+          </div>
+          <span>Bíblia</span>
+        </button>
+        <button
+          type="button"
+          data-testid="mobile-nav-inspector"
           onClick={() => setMobilePane('inspector')}
           aria-pressed={mobilePane === 'inspector'}
-          className={`flex items-center justify-center gap-1.5 text-xs font-medium ${
+          className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs font-medium transition-colors ${
             mobilePane === 'inspector' ? 'text-white bg-[#1B2232]' : 'text-[#8E9BB0]'
           }`}
         >
@@ -1362,7 +2102,7 @@ export function OperatorConsole() {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-16 right-4 z-[70] flex max-w-sm items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-medium shadow-xl lg:bottom-5 ${
+          className={`fixed bottom-16 left-3 right-3 sm:left-auto sm:right-4 z-[70] flex sm:max-w-sm items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-medium shadow-xl lg:bottom-5 ${
             toast.kind === 'error'
               ? 'border-red-500/60 bg-[#261215] text-red-200'
               : 'border-[#2E384D] bg-[#161B26] text-[#E2E8F0]'
@@ -1415,13 +2155,14 @@ export function OperatorConsole() {
           role="dialog"
           aria-modal="true"
           aria-label="Modo apresentação em tela cheia"
-          className="fixed inset-0 z-50 h-screen w-screen overflow-hidden bg-black cursor-none"
+          className="fixed inset-0 z-50 h-[100dvh] w-screen overflow-hidden bg-black cursor-none"
         >
           <ProjectionStage
             testId="local-fullscreen-stage"
             slideText={liveState.slideText}
             style={liveState.style}
             wordOverrides={liveState.wordOverrides}
+            bible={liveState.bible}
             isBlackout={liveState.isBlackout}
             isCleared={liveState.isCleared}
             revision={liveState.revision}
@@ -1436,6 +2177,32 @@ export function OperatorConsole() {
         existingTitles={presentation.songs.map((s) => s.title)}
         onClose={() => setIsSearchModalOpen(false)}
         onImportSong={handleImportSearchedSong}
+      />
+
+      {/* PC <-> Phone Remote Control Pairing & Live Sync Modal */}
+      <RemoteControlModal
+        isOpen={isRemoteModalOpen}
+        onClose={() => setIsRemoteModalOpen(false)}
+        user={firebaseUser}
+        authReady={authReady}
+        onSignIn={handleGoogleSignIn}
+        onSignOut={handleGoogleSignOut}
+        activeSession={activeRemoteSession}
+        members={remoteMembers}
+        myActiveSessions={myActiveSessions}
+        loadingSessions={loadingMySessions}
+        isBusy={remoteBusy}
+        errorText={remoteError}
+        initialJoinCode={pendingUrlSessionCode}
+        secondScreenConnected={secondScreenConnected}
+        onOpenSecondScreen={handleOpenSecondScreen}
+        onCreateSession={handleCreateRemoteSession}
+        onJoinSession={handleJoinRemoteSession}
+        onRefreshMySessions={refreshMyActiveSessions}
+        onToggleAllowCollaborators={handleToggleAllowCollaborators}
+        onRemoveMember={handleRemoveRemoteMember}
+        onCloseSession={handleCloseRemoteSession}
+        onLeaveSession={handleLeaveRemoteSession}
       />
     </div>
   );

@@ -253,7 +253,7 @@ export function SetlistSidebar({
                     </div>
 
                     {/* Direct 1-click Global vs Custom Mode Toggle per song */}
-                    <div className="mt-2 flex items-center justify-between gap-1.5 pl-5">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 pl-5">
                       <button
                         type="button"
                         onClick={() => onSetSongStyleMode(song.id, isCustom ? 'global' : 'custom')}

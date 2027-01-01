@@ -1,3 +1,4 @@
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { OperatorConsole } from './components/OperatorConsole';
 import { ProjectionWindow } from './components/ProjectionWindow';
 
@@ -8,8 +9,9 @@ function isProjectionMode(): boolean {
 }
 
 export default function App() {
-  if (isProjectionMode()) {
-    return <ProjectionWindow />;
-  }
-  return <OperatorConsole />;
+  return (
+    <ErrorBoundary>
+      {isProjectionMode() ? <ProjectionWindow /> : <OperatorConsole />}
+    </ErrorBoundary>
+  );
 }

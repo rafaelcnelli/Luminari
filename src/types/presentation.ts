@@ -156,6 +156,49 @@ export interface Song {
   slideOverrides: Record<number, SlideOverride>;
 }
 
+export type BibleTranslationCode = 'ARA' | 'ARC09' | 'ACF11' | 'NAA' | 'NTLH' | 'NVT' | 'KJA';
+
+export type BibleLayoutMode = 'fullscreen' | 'lower-third';
+
+export type BibleThemeId = 'classic-midnight' | 'warm-gold' | 'minimal-slate' | 'inherit-global';
+
+export type BibleObsBackground = 'theme' | 'chroma-green' | 'transparent';
+
+export interface BibleSettings {
+  translation: BibleTranslationCode;
+  layout: BibleLayoutMode;
+  theme: BibleThemeId;
+  obsBackground: BibleObsBackground;
+  fontFamily: string;
+  fontScale: number; // 0.8 to 1.35
+  showTranslationBadge: boolean;
+  showVerseNumbers: boolean;
+}
+
+export interface BibleVerseDisplayItem {
+  verse: number;
+  text: string;
+}
+
+export interface BibleProjectionPayload {
+  reference: string;
+  translationCode: BibleTranslationCode;
+  translationShortLabel: string;
+  bookId: number;
+  bookName: string;
+  chapter: number;
+  startVerse: number;
+  endVerse: number;
+  verses: BibleVerseDisplayItem[];
+  layout: BibleLayoutMode;
+  theme: BibleThemeId;
+  obsBackground: BibleObsBackground;
+  fontFamily: string;
+  fontScale: number;
+  showTranslationBadge: boolean;
+  showVerseNumbers: boolean;
+}
+
 export interface Presentation {
   version: number;
   projectName: string;
@@ -163,6 +206,7 @@ export interface Presentation {
   savedCustomPresets: SavedCustomPreset[];
   songs: Song[];
   autoAdvanceNextSong: boolean;
+  bibleSettings?: BibleSettings;
   updatedAt: string;
 }
 
@@ -179,6 +223,8 @@ export interface LiveProjectionState {
   isBlackout: boolean;
   isCleared: boolean;
   revision: number;
+  /** When non-null, renders a dedicated Bible verse slide (Fullscreen or Lower Third OBS). */
+  bible?: BibleProjectionPayload | null;
 }
 
 export type ProjectionChannelMessage =

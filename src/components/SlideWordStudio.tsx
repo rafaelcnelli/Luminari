@@ -331,9 +331,9 @@ export function SlideWordStudio({
     <div className="flex flex-1 flex-col overflow-hidden bg-[#090B0F]">
       {/* Global Mode Notice Banner */}
       {!isCustomMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-5 py-2 text-xs text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-3 sm:px-5 py-2 text-xs text-amber-200">
           <span>
-            Esta música usa o <strong>Padrão Global</strong>. Clique em qualquer palavra ou ative a versão personalizada para editar.
+            Esta música usa o <strong>Padrão Global</strong>. Toque em uma palavra ou ative a versão personalizada.
           </span>
           <button
             type="button"
@@ -341,13 +341,13 @@ export function SlideWordStudio({
             className="flex items-center gap-1.5 rounded-md border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 transition-colors hover:bg-amber-500/30 whitespace-nowrap"
           >
             <Wand2 className="h-3.5 w-3.5" />
-            <span>Ativar Versão Personalizada</span>
+            <span>Personalizar</span>
           </button>
         </div>
       )}
 
       {/* Top Studio Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232936] bg-[#11141B] px-4 sm:px-5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232936] bg-[#11141B] px-3 sm:px-5 py-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-mono-tabular font-semibold text-white">
             Slide {String(safeSlideIndex + 1).padStart(2, '0')}/{String(Math.max(slides.length, 1)).padStart(2, '0')}
@@ -356,11 +356,18 @@ export function SlideWordStudio({
             ·
           </span>
           <span className="text-[#8E9BB0]">
-            {selectedWordIndices.length === 0
-              ? 'Clique em uma palavra (Shift+Clique para múltiplas)'
-              : selectedWordIndices.length === 1
-                ? '1 palavra selecionada · arraste ou use o inspetor'
-                : `${selectedWordIndices.length} palavras selecionadas`}
+            {selectedWordIndices.length === 0 ? (
+              <>
+                <span className="sm:hidden">Toque em uma palavra</span>
+                <span className="hidden sm:inline">
+                  Clique em uma palavra (Shift+Clique para múltiplas)
+                </span>
+              </>
+            ) : selectedWordIndices.length === 1 ? (
+              '1 palavra selecionada · arraste ou use o inspetor'
+            ) : (
+              `${selectedWordIndices.length} palavras selecionadas`
+            )}
           </span>
         </div>
 
@@ -411,7 +418,7 @@ export function SlideWordStudio({
 
       {/* Main 16:9 Interactive Canvas Stage */}
       <div
-        className="flex flex-1 items-center justify-center overflow-auto p-4 sm:p-6"
+        className="flex flex-1 items-center justify-center overflow-auto p-2.5 sm:p-6"
         onClick={() => {
           if (selectedWordIndices.length > 0) {
             onSelectWords([]);
@@ -426,7 +433,7 @@ export function SlideWordStudio({
           <div
             ref={canvasRef}
             data-testid="word-studio-canvas"
-            className="stage-container relative aspect-video w-full max-w-[920px] overflow-hidden rounded-lg border border-[#2F3A50] bg-black shadow-2xl select-none"
+            className="stage-container relative aspect-video w-full max-w-[920px] touch-none overflow-hidden rounded-lg border border-[#2F3A50] bg-black shadow-2xl select-none"
             onClick={(e) => {
               e.stopPropagation();
               onSelectWords([]);
@@ -568,7 +575,7 @@ export function SlideWordStudio({
       </div>
 
       {/* Bottom Slide Selector Strip */}
-      <div className="shrink-0 border-t border-[#232936] bg-[#0D1017] px-4 sm:px-5 py-2.5">
+      <div className="shrink-0 border-t border-[#232936] bg-[#0D1017] px-3 sm:px-5 py-2">
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
           {slides.map((text, idx) => {
             const isFocused = idx === safeSlideIndex;
@@ -585,7 +592,7 @@ export function SlideWordStudio({
                   onSelectWords([]);
                 }}
                 aria-pressed={isFocused}
-                className={`w-40 shrink-0 rounded-md border px-2.5 py-2 text-left transition-colors ${
+                className={`w-32 sm:w-40 shrink-0 rounded-md border px-2 sm:px-2.5 py-1.5 sm:py-2 text-left transition-colors ${
                   isFocused
                     ? 'border-blue-500 bg-[#182133]'
                     : 'border-[#232936] bg-[#121620] hover:border-[#3A4660]'

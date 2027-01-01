@@ -2,6 +2,11 @@ import type {
   AnimatedPresetId,
   AnimationGranularity,
   BackgroundType,
+  BibleLayoutMode,
+  BibleObsBackground,
+  BibleSettings,
+  BibleThemeId,
+  BibleTranslationCode,
   KineticConfig,
   KineticEasing,
   KineticLayoutMode,
@@ -17,6 +22,7 @@ import type {
   TransitionEffect,
   WordOverride,
 } from '../types/presentation';
+import { createDefaultBibleSettings } from './bibleData';
 import { createDefaultKineticConfig, createDefaultStyle } from './defaultData';
 import { cloneStyle } from './styleResolver';
 
@@ -88,6 +94,65 @@ const VALID_VISUAL_STYLES: ReadonlySet<string> = new Set<KineticVisualStyle>([
   'typewriter-cursor',
   'neon-glow',
 ]);
+const VALID_BIBLE_TRANSLATIONS: ReadonlySet<string> = new Set<BibleTranslationCode>([
+  'ARA',
+  'ARC09',
+  'ACF11',
+  'NAA',
+  'NTLH',
+  'NVT',
+  'KJA',
+]);
+const VALID_BIBLE_LAYOUTS: ReadonlySet<string> = new Set<BibleLayoutMode>([
+  'fullscreen',
+  'lower-third',
+]);
+const VALID_BIBLE_THEMES: ReadonlySet<string> = new Set<BibleThemeId>([
+  'classic-midnight',
+  'warm-gold',
+  'minimal-slate',
+  'inherit-global',
+]);
+const VALID_BIBLE_OBS_BGS: ReadonlySet<string> = new Set<BibleObsBackground>([
+  'theme',
+  'chroma-green',
+  'transparent',
+]);
+
+function sanitizeBibleSettings(raw: unknown): BibleSettings | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const base = createDefaultBibleSettings();
+  const b = raw as Record<string, unknown>;
+  return {
+    translation:
+      typeof b.translation === 'string' && VALID_BIBLE_TRANSLATIONS.has(b.translation)
+        ? (b.translation as BibleTranslationCode)
+        : base.translation,
+    layout:
+      typeof b.layout === 'string' && VALID_BIBLE_LAYOUTS.has(b.layout)
+        ? (b.layout as BibleLayoutMode)
+        : base.layout,
+    theme:
+      typeof b.theme === 'string' && VALID_BIBLE_THEMES.has(b.theme)
+        ? (b.theme as BibleThemeId)
+        : base.theme,
+    obsBackground:
+      typeof b.obsBackground === 'string' && VALID_BIBLE_OBS_BGS.has(b.obsBackground)
+        ? (b.obsBackground as BibleObsBackground)
+        : base.obsBackground,
+    fontFamily:
+      typeof b.fontFamily === 'string' && b.fontFamily.trim()
+        ? b.fontFamily.trim()
+        : base.fontFamily,
+    fontScale: clamp(Number(b.fontScale), 0.8, 1.35, base.fontScale),
+    showTranslationBadge:
+      typeof b.showTranslationBadge === 'boolean'
+        ? b.showTranslationBadge
+        : base.showTranslationBadge,
+    showVerseNumbers:
+      typeof b.showVerseNumbers === 'boolean' ? b.showVerseNumbers : base.showVerseNumbers,
+  };
+}
 
 function clamp(val: number, min: number, max: number, fallback: number): number {
   if (typeof val !== 'number' || Number.isNaN(val)) return fallback;
@@ -385,6 +450,7 @@ export function parsePresentationJson(
       songs: sanitizedSongs,
       autoAdvanceNextSong:
         typeof obj.autoAdvanceNextSong === 'boolean' ? obj.autoAdvanceNextSong : true,
+      bibleSettings: sanitizeBibleSettings(obj.bibleSettings),
       updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : new Date().toISOString(),
     };
 
