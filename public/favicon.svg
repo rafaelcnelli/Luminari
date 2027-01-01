@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131A29" />
+      <stop offset="100%" stop-color="#080B12" />
+    </linearGradient>
+    <linearGradient id="beam" x1="16" y1="12" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="55%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+    <linearGradient id="glow" x1="32" y1="12" x2="32" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="#26324A" stroke-width="2.5" />
+  <path d="M12 16L52 16L44 46H20L12 16Z" fill="url(#glow)" />
+  <rect x="13" y="15" width="38" height="24" rx="4.5" fill="#0B1222" stroke="url(#beam)" stroke-width="3" />
+  <path d="M27.5 22.5L38 27L27.5 31.5V22.5Z" fill="#F8FAFC" />
+  <rect x="22" y="45" width="20" height="3.5" rx="1.75" fill="url(#beam)" />
+  <rect x="29.5" y="39" width="5" height="6.5" rx="1.5" fill="#3B82F6" />
+</svg>

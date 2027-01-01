@@ -1,0 +1,6 @@
+{
+  "name": "LuminaStage",
+  "description": "Sistema profissional para criação e projeção ao vivo de apresentações musicais em telões e datashow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

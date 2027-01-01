@@ -1,0 +1,383 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #262D3D;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3B465E;
+  }
+}
+
+/* Container query context for proportional projection preview */
+.stage-container {
+  container-type: inline-size;
+}
+
+/* Base slide transition keyframes (compositor-friendly: transform, opacity, filter, clip-path) */
+@keyframes stage-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes stage-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes stage-cross-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes stage-cross-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes stage-slide-up-in {
+  from { opacity: 0; transform: translate3d(0, 32%, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes stage-slide-up-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, -28%, 0); }
+}
+
+@keyframes stage-slide-up-mask-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 105%, 0);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes stage-slide-up-mask-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -105%, 0);
+  }
+}
+
+@keyframes stage-slide-left-in {
+  from { opacity: 0; transform: translate3d(24%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes stage-slide-left-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(-24%, 0, 0); }
+}
+
+@keyframes stage-slide-right-in {
+  from { opacity: 0; transform: translate3d(-24%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes stage-slide-right-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(24%, 0, 0); }
+}
+
+@keyframes stage-zoom-in-enter {
+  from { opacity: 0; transform: scale3d(0.8, 0.8, 1); }
+  to { opacity: 1; transform: scale3d(1, 1, 1); }
+}
+@keyframes stage-zoom-in-exit {
+  from { opacity: 1; transform: scale3d(1, 1, 1); }
+  to { opacity: 0; transform: scale3d(1.16, 1.16, 1); }
+}
+
+@keyframes stage-zoom-out-enter {
+  from { opacity: 0; transform: scale3d(1.18, 1.18, 1); }
+  to { opacity: 1; transform: scale3d(1, 1, 1); }
+}
+@keyframes stage-zoom-out-exit {
+  from { opacity: 1; transform: scale3d(1, 1, 1); }
+  to { opacity: 0; transform: scale3d(0.82, 0.82, 1); }
+}
+
+@keyframes stage-blur-in {
+  from { opacity: 0; filter: blur(14px); transform: scale3d(1.04, 1.04, 1); }
+  to { opacity: 1; filter: blur(0px); transform: scale3d(1, 1, 1); }
+}
+@keyframes stage-blur-out {
+  from { opacity: 1; filter: blur(0px); transform: scale3d(1, 1, 1); }
+  to { opacity: 0; filter: blur(14px); transform: scale3d(0.96, 0.96, 1); }
+}
+
+/* 6. Névoa Acústica: blur + wide tracking contracting smoothly to normal */
+@keyframes stage-blur-tracking-in {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    letter-spacing: 0.28em;
+    transform: scale3d(1.03, 1.03, 1);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    letter-spacing: 0.01em;
+    transform: scale3d(1, 1, 1);
+  }
+}
+@keyframes stage-float-up-fade-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -18%, 0);
+    filter: blur(4px);
+  }
+}
+
+/* Expressive Kinetic Lyric Video Keyframes */
+@keyframes stage-pop-bounce-in {
+  0% { opacity: 0; transform: translate3d(0, 26%, 0) scale3d(0.72, 0.72, 1); }
+  65% { opacity: 1; transform: translate3d(0, -4%, 0) scale3d(1.06, 1.06, 1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+}
+@keyframes stage-pop-bounce-out {
+  0% { opacity: 1; transform: scale3d(1, 1, 1); }
+  30% { opacity: 1; transform: scale3d(1.06, 1.06, 1); }
+  100% { opacity: 0; transform: scale3d(0.72, 0.72, 1); }
+}
+
+@keyframes stage-mask-reveal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 48%, 0);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(-15% -10% -25% -10%);
+  }
+}
+@keyframes stage-mask-reveal-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(-15% -10% -25% -10%);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -40%, 0);
+    clip-path: inset(100% 0 0 0);
+  }
+}
+
+/* 7. Pôster Brutalista: wipe-block & scale-y-out */
+@keyframes stage-wipe-block-in {
+  from {
+    opacity: 1;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes stage-scale-y-out {
+  from {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+  to {
+    opacity: 0;
+    transform: scale3d(1, 0.02, 1);
+  }
+}
+
+/* 8. Eco de Palco: slam-in, vertical echo split & expand-fade */
+@keyframes stage-slam-in {
+  0% {
+    opacity: 0;
+    transform: scale3d(1.6, 1.6, 1);
+  }
+  70% {
+    opacity: 1;
+    transform: scale3d(0.96, 0.96, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+@keyframes stage-echo-top-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale3d(1.2, 1.2, 1);
+  }
+  100% {
+    opacity: 0.34;
+    transform: translate3d(0, -34%, 0) scale3d(1, 1, 1);
+  }
+}
+@keyframes stage-echo-bottom-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale3d(1.2, 1.2, 1);
+  }
+  100% {
+    opacity: 0.34;
+    transform: translate3d(0, 34%, 0) scale3d(1, 1, 1);
+  }
+}
+@keyframes stage-expand-fade-out {
+  from {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+    letter-spacing: 0.01em;
+  }
+  to {
+    opacity: 0;
+    transform: scale3d(1.24, 1, 1);
+    letter-spacing: 0.16em;
+  }
+}
+
+@keyframes stage-rotate-in-enter {
+  0% { opacity: 0; transform: translate3d(0, 28%, 0) rotate(-6deg) scale3d(0.88, 0.88, 1); }
+  70% { opacity: 1; transform: translate3d(0, -2%, 0) rotate(1.2deg) scale3d(1.02, 1.02, 1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale3d(1, 1, 1); }
+}
+@keyframes stage-rotate-in-exit {
+  from { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale3d(1, 1, 1); }
+  to { opacity: 0; transform: translate3d(0, -24%, 0) rotate(5deg) scale3d(0.92, 0.92, 1); }
+}
+
+/* 9. Crônica Typewriter: typewriter reveal, scroll-up-cut exit & blinking cursor */
+@keyframes stage-typewriter-in {
+  0% { opacity: 0; transform: translate3d(0, 6%, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes stage-scroll-up-cut-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -110%, 0);
+  }
+}
+@keyframes typewriter-cursor-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.animate-typewriter-cursor {
+  animation: typewriter-cursor-blink 0.85s steps(1, end) infinite;
+}
+
+/* 10. Pulso Neon: fluorescent flicker-on & retro CRT vertical-line turn-off */
+@keyframes stage-flicker-on-in {
+  0% { opacity: 0; }
+  14% { opacity: 0.95; }
+  24% { opacity: 0.12; }
+  40% { opacity: 1; }
+  54% { opacity: 0.25; }
+  72% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes stage-crt-off-out {
+  0% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+    filter: brightness(1);
+  }
+  55% {
+    opacity: 1;
+    transform: scale3d(1.12, 0.035, 1);
+    filter: brightness(2.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale3d(0.05, 0.01, 1);
+    filter: brightness(3);
+  }
+}
+
+/* Animated CSS backgrounds for live stage */
+@keyframes bg-aurora-drift {
+  0% { transform: translate3d(-8%, -6%, 0) scale(1.08) rotate(0deg); }
+  50% { transform: translate3d(8%, 6%, 0) scale(1.18) rotate(4deg); }
+  100% { transform: translate3d(-8%, -6%, 0) scale(1.08) rotate(0deg); }
+}
+
+@keyframes bg-aurora-drift-alt {
+  0% { transform: translate3d(10%, 8%, 0) scale(1.12) rotate(0deg); }
+  50% { transform: translate3d(-10%, -5%, 0) scale(1.05) rotate(-5deg); }
+  100% { transform: translate3d(10%, 8%, 0) scale(1.12) rotate(0deg); }
+}
+
+@keyframes bg-particle-float {
+  0% { transform: translate3d(0, 12%, 0); opacity: 0; }
+  20% { opacity: 0.7; }
+  80% { opacity: 0.5; }
+  100% { transform: translate3d(4%, -22%, 0); opacity: 0; }
+}
+
+@keyframes bg-wave-shift {
+  0% { transform: translate3d(-6%, 0, 0) scale(1.1); }
+  50% { transform: translate3d(6%, -4%, 0) scale(1.2); }
+  100% { transform: translate3d(-6%, 0, 0) scale(1.1); }
+}
+
+.animate-bg-aurora {
+  animation: bg-aurora-drift 18s ease-in-out infinite;
+}
+
+.animate-bg-aurora-alt {
+  animation: bg-aurora-drift-alt 24s ease-in-out infinite;
+}
+
+.animate-bg-wave {
+  animation: bg-wave-shift 16s ease-in-out infinite;
+}
+
+.animate-particle {
+  animation: bg-particle-float var(--particle-duration, 14s) ease-in-out infinite;
+  animation-delay: var(--particle-delay, 0s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bg-aurora,
+  .animate-bg-aurora-alt,
+  .animate-bg-wave,
+  .animate-particle,
+  .animate-typewriter-cursor {
+    animation: none !important;
+  }
+}
