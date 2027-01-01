@@ -1,23 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#131A29" />
-      <stop offset="100%" stop-color="#080B12" />
+    <radialGradient id="bg-glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#13264D" />
+      <stop offset="55%" stop-color="#0A1020" />
+      <stop offset="100%" stop-color="#070A12" />
+    </radialGradient>
+    <linearGradient id="beam" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#E0F7FF" />
+      <stop offset="35%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2563EB" />
     </linearGradient>
-    <linearGradient id="beam" x1="16" y1="12" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+    <linearGradient id="frame" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#60A5FA" />
-      <stop offset="55%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#38BDF8" />
-    </linearGradient>
-    <linearGradient id="glow" x1="32" y1="12" x2="32" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34" />
-      <stop offset="100%" stop-color="#2563EB" stop-opacity="0" />
+      <stop offset="100%" stop-color="#1D4ED8" />
     </linearGradient>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="#26324A" stroke-width="2.5" />
-  <path d="M12 16L52 16L44 46H20L12 16Z" fill="url(#glow)" />
-  <rect x="13" y="15" width="38" height="24" rx="4.5" fill="#0B1222" stroke="url(#beam)" stroke-width="3" />
-  <path d="M27.5 22.5L38 27L27.5 31.5V22.5Z" fill="#F8FAFC" />
-  <rect x="22" y="45" width="20" height="3.5" rx="1.75" fill="url(#beam)" />
-  <rect x="29.5" y="39" width="5" height="6.5" rx="1.5" fill="#3B82F6" />
+  <rect width="512" height="512" rx="112" fill="url(#bg-glow)" />
+  <rect x="86" y="166" width="340" height="196" rx="28" fill="#0B1428" stroke="url(#frame)" stroke-width="14" />
+  <polygon points="256,82 328,154 256,368 184,154" fill="url(#beam)" opacity="0.95" />
+  <polygon points="256,82 288,154 256,368 224,154" fill="#E0F7FF" opacity="0.72" />
+  <path d="M214 316v68l42 26 42-26v-26l-42 24-20-12v-54z" fill="#38BDF8" stroke="#070A12" stroke-width="8" stroke-linejoin="round" />
 </svg>

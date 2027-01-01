@@ -17,6 +17,7 @@ import {
   Tv,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
 import type {
   BibleLayoutMode,
@@ -59,6 +60,14 @@ interface BibleWorkspaceProps {
   onReturnToSetlistLive: () => void;
   onNotify: (message: string, kind?: 'info' | 'error') => void;
   stepVerseRef?: React.MutableRefObject<((delta: -1 | 1) => void) | null>;
+  onOpenQuickSearch: () => void;
+  externalJumpRequest?: {
+    id: number;
+    bookId: number;
+    chapter: number;
+    verse: number;
+    autoProject: boolean;
+  } | null;
 }
 
 interface RecentBibleRef {
@@ -100,6 +109,8 @@ export function BibleWorkspace({
   onReturnToSetlistLive,
   onNotify,
   stepVerseRef,
+  onOpenQuickSearch,
+  externalJumpRequest,
 }: BibleWorkspaceProps) {
   const [selectedBookId, setSelectedBookId] = useState<number>(() => liveBible?.bookId ?? 43); // João
   const [selectedChapter, setSelectedChapter] = useState<number>(() => liveBible?.chapter ?? 3);
@@ -343,6 +354,21 @@ export function BibleWorkspace({
     [selectedBookId, selectedChapter, verses, projectVerseList],
   );
 
+  // Sync external passage selections from Busca Rápida modal
+  const lastHandledJumpIdRef = useRef<number>(0);
+  useEffect(() => {
+    if (!externalJumpRequest || externalJumpRequest.id === lastHandledJumpIdRef.current) return;
+    lastHandledJumpIdRef.current = externalJumpRequest.id;
+    setMobilePickerOpen(false);
+    jumpToPassage(
+      externalJumpRequest.bookId,
+      externalJumpRequest.chapter,
+      externalJumpRequest.verse,
+      externalJumpRequest.verse,
+      externalJumpRequest.autoProject,
+    );
+  }, [externalJumpRequest, jumpToPassage]);
+
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchInput.trim();
@@ -487,10 +513,25 @@ export function BibleWorkspace({
     >
       {/* Top Search + Translation + Layout Bar */}
       <div className="shrink-0 space-y-2 border-b border-[#232936] bg-[#0D1017] px-3 py-2 sm:px-4 sm:py-3">
-        {/* Row 1: Unified Reference/Text Search + Translation Picker */}
+        {/* Row 1: Quick Search Modal CTA + Unified Reference/Text Search + Translation Picker */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <form onSubmit={handleSearchSubmit} className="relative flex flex-1 min-w-0">
-            <Search className="pointer-events-none absolute left-2.5 sm:left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+          <div className="flex flex-1 min-w-0 items-center gap-2">
+            <button
+              type="button"
+              data-testid="bible-quick-search-btn"
+              onClick={onOpenQuickSearch}
+              title="Busca Rápida guiada por Testamento, Livro, Capítulo e Versículo com Auto Complete (Ctrl+J)"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-500/55 bg-blue-600 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-500 whitespace-nowrap"
+            >
+              <Zap className="h-3.5 w-3.5 fill-current" />
+              <span>Busca Rápida</span>
+              <span className="hidden lg:inline rounded bg-blue-700/70 px-1 py-0.5 font-mono-tabular text-[10px] font-medium text-blue-100">
+                Ctrl+J
+              </span>
+            </button>
+
+            <form onSubmit={handleSearchSubmit} className="relative flex flex-1 min-w-0">
+              <Search className="pointer-events-none absolute left-2.5 sm:left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
             <input
               ref={searchInputRef}
               type="text"
@@ -521,7 +562,8 @@ export function BibleWorkspace({
             >
               {searching ? '...' : 'Ir'}
             </button>
-          </form>
+            </form>
+          </div>
 
           {/* Translation Selector */}
           <div className="flex items-center gap-1.5 shrink-0">

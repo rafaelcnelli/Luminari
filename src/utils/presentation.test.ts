@@ -42,6 +42,11 @@ import {
   scoreChristianRelevance,
 } from './lyricsSearch';
 import {
+  filterBooksForQuickSearch,
+  findUniqueBookMatch,
+  resolveNumericAutocomplete,
+} from './bibleQuickSearch';
+import {
   BIBLE_BOOKS,
   BIBLE_TRANSLATIONS,
   createDefaultBibleSettings,
@@ -729,4 +734,64 @@ test('Bible payload, Send to Setlist conversion, and BibleSettings JSON round-tr
     assert.equal(parsed.data.bibleSettings?.theme, 'warm-gold');
   }
 });
+
+test('bibleQuickSearch book autocomplete narrows by testament and auto-selects on unique match', () => {
+  // Testament scoping
+  assert.equal(filterBooksForQuickSearch('', 'AT').length, 39);
+  assert.equal(filterBooksForQuickSearch('', 'NT').length, 27);
+  assert.equal(filterBooksForQuickSearch('', null).length, 66);
+
+  // Ambiguous prefixes should NOT auto-select prematurely
+  assert.equal(findUniqueBookMatch('g'), null);
+  assert.equal(findUniqueBookMatch('jo'), null);
+  assert.equal(findUniqueBookMatch('ma'), null);
+  assert.equal(findUniqueBookMatch('1c'), null);
+
+  // Unique 2+ char prefixes auto-select immediately
+  assert.equal(findUniqueBookMatch('ge')?.name, 'Gênesis');
+  assert.equal(findUniqueBookMatch('joa')?.name, 'João');
+  assert.equal(findUniqueBookMatch('sal')?.name, 'Salmos');
+  assert.equal(findUniqueBookMatch('rm')?.name, 'Romanos');
+  assert.equal(findUniqueBookMatch('ap')?.name, 'Apocalipse');
+  assert.equal(findUniqueBookMatch('1co')?.name, '1 Coríntios');
+  assert.equal(findUniqueBookMatch('ii co')?.name, '2 Coríntios');
+  assert.equal(findUniqueBookMatch('mat')?.name, 'Mateus');
+  assert.equal(findUniqueBookMatch('mar')?.name, 'Marcos');
+  assert.equal(findUniqueBookMatch('jó')?.name, 'Jó');
+
+  // Filtering within Novo Testamento makes "fi" still ambiguous (Filipenses, Filemom), "fili" unique
+  assert.equal(findUniqueBookMatch('fi', 'NT'), null);
+  assert.equal(findUniqueBookMatch('fili', 'NT')?.name, 'Filipenses');
+  assert.equal(findUniqueBookMatch('file', 'NT')?.name, 'Filemom');
+});
+
+test('bibleQuickSearch numeric autocomplete resolves unique chapters and verses immediately', () => {
+  // João has 21 chapters:
+  // "3" -> only 3 (no 30..39) -> uniqueMatch = 3!
+  const jo3 = resolveNumericAutocomplete('3', 21);
+  assert.equal(jo3.uniqueMatch, 3);
+  assert.deepEqual(jo3.matches, [3]);
+
+  // "1" -> [1, 10..19] -> waits for more digits or Enter (exactMatch = 1)
+  const jo1 = resolveNumericAutocomplete('1', 21);
+  assert.equal(jo1.uniqueMatch, null);
+  assert.equal(jo1.exactMatch, 1);
+  assert.equal(jo1.matches.length, 11);
+
+  // "15" -> only 15 -> uniqueMatch = 15!
+  const jo15 = resolveNumericAutocomplete('15', 21);
+  assert.equal(jo15.uniqueMatch, 15);
+
+  // Salmos has 150 chapters: "23" -> only 23; "119" -> only 119; "999" -> no matches
+  assert.equal(resolveNumericAutocomplete('23', 150).uniqueMatch, 23);
+  assert.equal(resolveNumericAutocomplete('119', 150).uniqueMatch, 119);
+  assert.equal(resolveNumericAutocomplete('999', 150).matches.length, 0);
+
+  // Verses in João 3 (36 verses): "16" -> uniqueMatch = 16; "3" -> [3, 30..36] (ambiguous)
+  assert.equal(resolveNumericAutocomplete('16', 36).uniqueMatch, 16);
+  assert.equal(resolveNumericAutocomplete('3', 36).uniqueMatch, null);
+  assert.equal(resolveNumericAutocomplete('3', 36).exactMatch, 3);
+  assert.equal(resolveNumericAutocomplete('4', 36).uniqueMatch, 4);
+});
+
 

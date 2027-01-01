@@ -16,8 +16,8 @@ import type {
   SplitMode,
   WordOverride,
 } from '../types/presentation';
-import { createDefaultBibleSettings, type BibleBookMeta } from '../utils/bibleData';
-import { buildBibleSongForSetlist } from '../utils/bibleService';
+import { createDefaultBibleSettings, getBibleTranslationOption, type BibleBookMeta } from '../utils/bibleData';
+import { buildBibleProjectionPayload, buildBibleSongForSetlist, formatBibleReference } from '../utils/bibleService';
 import { createInitialPresentation } from '../utils/defaultData';
 import { loadGoogleFonts } from '../utils/googleFonts';
 import {
@@ -73,6 +73,7 @@ import {
   type DisplayScreenInfo,
   type ScreenDetectionStatus,
 } from '../utils/displayManager';
+import { BibleQuickSearchModal, type QuickBibleSelection } from './BibleQuickSearchModal';
 import { BibleWorkspace } from './BibleWorkspace';
 import { CenterWorkspace, type CenterTab } from './CenterWorkspace';
 import { PresenterModeView } from './PresenterModeView';
@@ -156,6 +157,14 @@ export function OperatorConsole() {
   const [isFullscreenMode, setIsFullscreenMode] = useState<boolean>(false);
   const [isPresenterMode, setIsPresenterMode] = useState<boolean>(false);
   const [isSearchModalOpen, setIsSearchModalOpen] = useState<boolean>(false);
+  const [isBibleQuickSearchOpen, setIsBibleQuickSearchOpen] = useState<boolean>(false);
+  const [bibleJumpRequest, setBibleJumpRequest] = useState<{
+    id: number;
+    bookId: number;
+    chapter: number;
+    verse: number;
+    autoProject: boolean;
+  } | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('songs');
   const [liveBible, setLiveBible] = useState<BibleProjectionPayload | null>(null);
   const [centerTab, setCenterTab] = useState<CenterTab>('grid');
@@ -1223,7 +1232,15 @@ export function OperatorConsole() {
         return;
       }
 
-      if (isSearchModalOpen || isRemoteModalOpen) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        if (!isFullscreenMode && !isPresenterMode) {
+          e.preventDefault();
+          setIsBibleQuickSearchOpen((open) => !open);
+        }
+        return;
+      }
+
+      if (isSearchModalOpen || isRemoteModalOpen || isBibleQuickSearchOpen) {
         return;
       }
 
@@ -1302,6 +1319,7 @@ export function OperatorConsole() {
     isPresenterMode,
     isSearchModalOpen,
     isRemoteModalOpen,
+    isBibleQuickSearchOpen,
     selectedWordIndices.length,
     enterLocalFullscreen,
     exitLocalFullscreen,
@@ -1958,6 +1976,8 @@ export function OperatorConsole() {
               onReturnToSetlistLive={handleReturnToSetlistLive}
               onNotify={showToast}
               stepVerseRef={bibleStepVerseRef}
+              onOpenQuickSearch={() => setIsBibleQuickSearchOpen(true)}
+              externalJumpRequest={bibleJumpRequest}
             />
           ) : (
             <CenterWorkspace
@@ -2203,6 +2223,40 @@ export function OperatorConsole() {
         onRemoveMember={handleRemoveRemoteMember}
         onCloseSession={handleCloseRemoteSession}
         onLeaveSession={handleLeaveRemoteSession}
+      />
+      {/* Quick Guided Bible Search Modal (Testament -> Book -> Chapter -> Verse + Autocomplete) */}
+      <BibleQuickSearchModal
+        isOpen={isBibleQuickSearchOpen}
+        translation={bibleSettings.translation}
+        onClose={() => setIsBibleQuickSearchOpen(false)}
+        onSelectPassage={(selection: QuickBibleSelection) => {
+          setWorkspaceMode('bible');
+          setMobilePane('center');
+
+          const alreadyProjected = Boolean(selection.autoProject && selection.verseItem);
+          if (alreadyProjected && selection.verseItem) {
+            handleProjectBible(
+              buildBibleProjectionPayload({
+                book: selection.book,
+                chapter: selection.chapter,
+                verses: [selection.verseItem],
+                settings: bibleSettings,
+              }),
+            );
+            const tOpt = getBibleTranslationOption(bibleSettings.translation);
+            showToast(
+              `No ar: ${formatBibleReference(selection.book.name, selection.chapter, selection.verse, selection.verse, tOpt.shortLabel)}`,
+            );
+          }
+
+          setBibleJumpRequest({
+            id: Date.now(),
+            bookId: selection.book.id,
+            chapter: selection.chapter,
+            verse: selection.verse,
+            autoProject: selection.autoProject && !alreadyProjected,
+          });
+        }}
       />
     </div>
   );

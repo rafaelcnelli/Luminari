@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="bg-glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#13264D" />
+      <stop offset="55%" stop-color="#0A1020" />
+      <stop offset="100%" stop-color="#070A12" />
+    </radialGradient>
+    <linearGradient id="beam" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#E0F7FF" />
+      <stop offset="35%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+    <linearGradient id="frame" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg-glow)" />
+  <rect x="86" y="166" width="340" height="196" rx="28" fill="#0B1428" stroke="url(#frame)" stroke-width="14" />
+  <polygon points="256,82 328,154 256,368 184,154" fill="url(#beam)" opacity="0.95" />
+  <polygon points="256,82 288,154 256,368 224,154" fill="#E0F7FF" opacity="0.72" />
+  <path d="M214 316v68l42 26 42-26v-26l-42 24-20-12v-54z" fill="#38BDF8" stroke="#070A12" stroke-width="8" stroke-linejoin="round" />
+</svg>

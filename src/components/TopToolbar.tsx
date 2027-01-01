@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { DisplayScreenInfo, ScreenDetectionStatus } from '../utils/displayManager';
 import { DisplayPickerPopover } from './DisplayPickerPopover';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type WorkspaceMode = 'songs' | 'bible';
 
@@ -123,9 +124,9 @@ export function TopToolbar({
 
   return (
     <>
-      <header className="flex h-12 md:h-14 shrink-0 items-center justify-between gap-2 border-b border-[#232936] bg-[#11141B] px-2.5 sm:px-3.5 md:px-4">
+      <header className="flex h-12 md:h-14 shrink-0 items-center justify-between gap-1.5 sm:gap-2 border-b border-[#232936] bg-[#11141B] px-2 sm:px-3.5 md:px-4">
         {/* Left: Hamburger Menu (< xl) + Brand + Project Name (xl+) + Mode Switcher (md+) */}
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
           {/* Hamburger Menu Button for Mobile & Tablet (< xl) */}
           <button
             type="button"
@@ -141,9 +142,17 @@ export function TopToolbar({
             <Menu className="h-4 w-4" />
           </button>
 
-          <span className="text-sm sm:text-[15px] font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-            LuminaStage
-          </span>
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+            <img
+              src="/pwa-192x192.png"
+              alt="LuminaStage"
+              className="h-5 w-5 sm:h-6 sm:w-6 rounded-md border border-blue-500/30 shadow-sm shrink-0"
+              referrerPolicy="no-referrer"
+            />
+            <span className="text-[13px] sm:text-[15px] font-bold tracking-tight text-white whitespace-nowrap shrink-0">
+              LuminaStage
+            </span>
+          </div>
 
           <span aria-hidden="true" className="hidden xl:inline text-[#3A4356] select-none shrink-0">
             /
@@ -313,7 +322,7 @@ export function TopToolbar({
             aria-pressed={isBlackout}
             aria-label="Blackout (atalho B)"
             title="Atalho: B — Tela preta (oculta texto e fundo)"
-            className={`flex items-center gap-1 rounded-md border px-2 md:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1 rounded-md border px-1.5 sm:px-2 md:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               isBlackout
                 ? 'border-red-500/80 bg-red-600 text-white'
                 : 'border-[#262D3D] bg-[#161A23] text-[#CBD5E1] hover:border-[#364057] hover:text-white'
@@ -330,7 +339,7 @@ export function TopToolbar({
             aria-pressed={isCleared}
             aria-label="Limpar texto (atalho C)"
             title="Atalho: C — Limpar texto (mantém o fundo)"
-            className={`flex items-center gap-1 rounded-md border px-2 md:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1 rounded-md border px-1.5 sm:px-2 md:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               isCleared
                 ? 'border-amber-500/80 bg-amber-600 text-white'
                 : 'border-[#262D3D] bg-[#161A23] text-[#CBD5E1] hover:border-[#364057] hover:text-white'
@@ -361,7 +370,7 @@ export function TopToolbar({
                 ? `Controle Remoto conectado · Sala ${remoteSessionId} (${remoteMemberCount} aparelhos)`
                 : 'Controlar o telão do PC pelo celular (QR Code / Código)'
             }
-            className={`flex items-center gap-1.5 rounded-md border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1.5 rounded-md border px-1.5 sm:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               remoteSessionId
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
                 : 'border-[#262D3D] bg-[#161A23] text-[#CBD5E1] hover:border-blue-500/60 hover:text-white'
@@ -380,6 +389,9 @@ export function TopToolbar({
               <span className="hidden lg:inline">Remoto</span>
             )}
           </button>
+
+          {/* In-App PWA Install Button (hidden automatically when already installed) */}
+          <PWAInstallButton variant="compact" />
 
           {/* PC Multi-Screen Display Manager Popover (sm+; on phones inside Hamburger Drawer) */}
           <div className="relative hidden sm:block">
@@ -489,6 +501,13 @@ export function TopToolbar({
             {/* Drawer Header */}
             <div className="flex items-center justify-between border-b border-[#232936] px-4 py-3">
               <div className="flex items-center gap-2">
+                <img
+                  src="/pwa-192x192.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-6 w-6 rounded-md border border-blue-500/30"
+                  referrerPolicy="no-referrer"
+                />
                 <span className="text-sm font-bold tracking-tight text-white">LuminaStage</span>
                 {secondScreenConnected && (
                   <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
@@ -725,6 +744,17 @@ export function TopToolbar({
                   <Download className="h-3.5 w-3.5 text-[#94A3B8]" />
                   <span>Exportar Letra (.txt)</span>
                 </button>
+              </div>
+
+              {/* Local PWA Installation */}
+              <div className="space-y-1.5 border-t border-[#232936] pt-3">
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#7C889F]">
+                  Aplicativo Local
+                </span>
+                <PWAInstallButton
+                  variant="drawer"
+                  onAction={() => setDrawerOpen(false)}
+                />
               </div>
             </div>
           </div>
